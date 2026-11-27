@@ -1,0 +1,13 @@
+# PHPStan for the plugin code (what ships): composer phpstan.
+# The tests have their own configuration, phpstan-tests.neon.dist.
+includes:
+	- vendor/szepeviktor/phpstan-wordpress/extension.neon
+
+parameters:
+	# Level 9 and above mostly ask for a cast on every option read (get_option() returns mixed).
+	level: 8
+	phpVersion: 80200
+	paths:
+		- mothball-inactive-plugins.php
+		- uninstall.php
+		- includes/

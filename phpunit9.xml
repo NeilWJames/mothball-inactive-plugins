@@ -8,8 +8,8 @@
 	convertWarningsToExceptions="true"
 	>
 	<testsuites>
-		<testsuite name="Code Archive Tests">
-			<directory prefix="class-code-archive-test-" suffix=".php">./tests</directory>
+		<testsuite name="Mothball Inactive Plugins Tests">
+			<directory prefix="class-mothball-inactive-plugins-test-" suffix=".php">./tests</directory>
 		</testsuite>
 	</testsuites>
 	<logging>
@@ -23,7 +23,7 @@
 	          disableCodeCoverageIgnore="false">
 		<include>
 			<directory suffix=".php">./includes</directory>
-			<file>./code-archive.php</file>
+			<file>./mothball-inactive-plugins.php</file>
 		</include>
 		<report>
 			<clover outputFile="coverage.xml" />

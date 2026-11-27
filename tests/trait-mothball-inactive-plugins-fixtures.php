@@ -1,31 +1,31 @@
 <?php
 /**
- * Shared fixtures for Code Archive tests.
+ * Shared fixtures for Mothball Inactive Plugins tests.
  *
- * @package code-archive
+ * @package mothball-inactive-plugins
  */
 
 /**
  * Dummy plugins, a test archive folder, an admin user and request helpers.
  *
- * Tests never touch real plugins: they create their own under a `ca-test-` prefix
- * and the archive folder is `ca-test-archive`.
+ * Tests never touch real plugins: they create their own under a `mip-test-` prefix
+ * and the archive folder is `mip-test-archive`.
  */
-trait Code_Archive_Fixtures {
+trait Mothball_Inactive_Plugins_Fixtures {
 
 	/**
-	 * Code Archive instance under test.
+	 * Mothball Inactive Plugins instance under test.
 	 *
-	 * @var Code_Archive
+	 * @var Mothball_Inactive_Plugins
 	 */
-	protected $ca;
+	protected $mip;
 
 	/**
-	 * Archive folder used by the tests.
+	 * Archive folder used by the tests. Empty until set up has set it.
 	 *
 	 * @var string
 	 */
-	protected $archive_dir;
+	protected $archive_dir = '';
 
 	/**
 	 * Paths created by the test, removed in tear down.
@@ -39,17 +39,19 @@ trait Code_Archive_Fixtures {
 	 *
 	 * @return void
 	 */
-	protected function ca_set_up() {
-		add_filter( 'code_archive_folder', fn() => 'ca-test-archive' );
+	protected function mip_set_up() {
+		add_filter( 'mothball_inactive_plugins_folder', fn() => 'mip-test-archive' );
 		add_filter( 'filesystem_method', fn() => 'direct' );
 		WP_Filesystem();
 
-		$this->archive_dir = WP_CONTENT_DIR . '/ca-test-archive';
+		$this->archive_dir = WP_CONTENT_DIR . '/mip-test-archive';
 		$this->remove_path( $this->archive_dir );
-		delete_site_option( Code_Archive_Store::CACHE_OPTION );
-		delete_option( Code_Archive_Store::CACHE_OPTION );
-		delete_site_option( Code_Archive_Updates::OPTION );
-		delete_option( Code_Archive_Updates::OPTION );
+		delete_site_option( Mothball_Inactive_Plugins_Store::CACHE_OPTION );
+		delete_option( Mothball_Inactive_Plugins_Store::CACHE_OPTION );
+		delete_site_option( Mothball_Inactive_Plugins_Updates::OPTION );
+		delete_option( Mothball_Inactive_Plugins_Updates::OPTION );
+		delete_site_option( Mothball_Inactive_Plugins_Log::OPTION );
+		delete_option( Mothball_Inactive_Plugins_Log::OPTION );
 		delete_site_transient( 'update_plugins' );
 
 		// Core checks for its own updates after an upgrade; tests have no network.
@@ -59,7 +61,7 @@ trait Code_Archive_Fixtures {
 		remove_action( 'upgrader_process_complete', array( 'Language_Pack_Upgrader', 'async_upgrade' ), 20 );
 
 		set_current_screen( 'plugins' );
-		$this->ca = new Code_Archive();
+		$this->mip = new Mothball_Inactive_Plugins();
 		wp_clean_plugins_cache( false );
 	}
 
@@ -68,14 +70,17 @@ trait Code_Archive_Fixtures {
 	 *
 	 * @return void
 	 */
-	protected function ca_tear_down() {
+	protected function mip_tear_down() {
 		foreach ( $this->created as $path ) {
 			$this->remove_path( $path );
 		}
-		foreach ( glob( WP_PLUGIN_DIR . '/ca-test-*' ) as $path ) {
+		foreach ( glob( WP_PLUGIN_DIR . '/mip-test-*' ) as $path ) {
 			$this->remove_path( $path );
 		}
-		$this->remove_path( $this->archive_dir );
+		// Set up can fail before it sets the archive folder (e.g. a broken test install): nothing to remove then.
+		if ( '' !== $this->archive_dir ) {
+			$this->remove_path( $this->archive_dir );
+		}
 		$this->created = array();
 		$_GET          = array();
 		$_POST         = array();
@@ -87,10 +92,10 @@ trait Code_Archive_Fixtures {
 	/**
 	 * Create a dummy plugin in the plugins folder.
 	 *
-	 * @param string $slug    Folder (or file, without .php) name; must start with ca-test-.
-	 * @param string $version Version header.
-	 * @param bool   $single  Single-file plugin.
-	 * @param array  $headers Extra headers (header name => value).
+	 * @param string                $slug    Folder (or file, without .php) name; must start with mip-test-.
+	 * @param string                $version Version header.
+	 * @param bool                  $single  Single-file plugin.
+	 * @param array<string, string> $headers Extra headers (header name => value).
 	 * @return string Plugin basename.
 	 */
 	protected function make_plugin( $slug, $version = '1.0', $single = false, $headers = array() ) {
@@ -107,20 +112,20 @@ trait Code_Archive_Fixtures {
 			$file = $slug . '/' . $slug . '.php';
 		}
 		wp_clean_plugins_cache( false );
-		$this->ca->store->reset();
+		$this->mip->store->reset();
 		return $file;
 	}
 
 	/**
 	 * Main file code of a dummy plugin.
 	 *
-	 * @param string $slug    Plugin slug.
-	 * @param string $version Version.
-	 * @param array  $headers Extra headers.
+	 * @param string                $slug    Plugin slug.
+	 * @param string                $version Version.
+	 * @param array<string, string> $headers Extra headers.
 	 * @return string
 	 */
 	protected function plugin_code( $slug, $version, $headers = array() ) {
-		$lines = "<?php\n/**\n * Plugin Name: Test $slug\n * Version: $version\n * Description: Dummy plugin for Code Archive tests.\n";
+		$lines = "<?php\n/**\n * Plugin Name: Test $slug\n * Version: $version\n * Description: Dummy plugin for Mothball Inactive Plugins tests.\n";
 		foreach ( $headers as $name => $value ) {
 			$lines .= " * $name: $value\n";
 		}
@@ -161,15 +166,15 @@ trait Code_Archive_Fixtures {
 	}
 
 	/**
-	 * Turn redirects into Code_Archive_Redirect_Exception (whose message is the location).
+	 * Turn redirects into Mothball_Inactive_Plugins_Redirect_Exception (whose message is the location).
 	 *
 	 * @return void
 	 */
 	protected function expect_redirect() {
 		add_filter(
 			'wp_redirect',
-			function ( $location ) {
-				throw new Code_Archive_Redirect_Exception( esc_url_raw( (string) $location ) );
+			function ( $location ): never {
+				throw new Mothball_Inactive_Plugins_Redirect_Exception( esc_url_raw( (string) $location ) );
 			}
 		);
 	}
@@ -177,18 +182,18 @@ trait Code_Archive_Fixtures {
 	/**
 	 * Notices queued for the current user.
 	 *
-	 * @return array[]
+	 * @return array<int, array<string, string>>
 	 */
 	protected function queued_notices() {
-		$notices = get_transient( 'code_archive_notice_' . get_current_user_id() );
+		$notices = get_transient( 'mothball_inactive_plugins_notice_' . get_current_user_id() );
 		return is_array( $notices ) ? $notices : array();
 	}
 
 	/**
 	 * Fake WordPress.org update API answers.
 	 *
-	 * @param array $plugins Update data keyed by plugin basename (as the API's 'plugins').
-	 * @param int   $calls   Set to the number of API requests made.
+	 * @param array<string, array<string, mixed>> $plugins Update data keyed by plugin basename (as the API's 'plugins').
+	 * @param int                                 $calls Set to the number of API requests made.
 	 * @return void
 	 */
 	protected function fake_api( $plugins, &$calls ) {
@@ -196,7 +201,7 @@ trait Code_Archive_Fixtures {
 		add_filter(
 			'pre_http_request',
 			function ( $pre, $args, $url ) use ( $plugins, &$calls ) {
-				if ( Code_Archive_Updates::API_URL !== $url ) {
+				if ( Mothball_Inactive_Plugins_Updates::API_URL !== $url ) {
 					return $pre;
 				}
 				++$calls;
@@ -218,6 +223,22 @@ trait Code_Archive_Fixtures {
 			},
 			10,
 			3
+		);
+	}
+
+	/**
+	 * Serve a local zip for a WordPress.org package URL, so core's installer needs no network.
+	 *
+	 * @param string $url  Package URL on downloads.wordpress.org.
+	 * @param string $path Local zip (core deletes it after the install).
+	 * @return void
+	 */
+	protected function serve_package( $url, $path ) {
+		add_filter(
+			'upgrader_pre_download',
+			fn( $reply, $package ) => $package === $url ? $path : $reply,
+			10,
+			2
 		);
 	}
 

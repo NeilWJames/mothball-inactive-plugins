@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<ruleset name="Code Archive">
+<ruleset name="Mothball Inactive Plugins">
 
 	<extensions>php</extensions>
 
@@ -8,7 +8,7 @@
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">
-				<element value="code-archive"/>
+				<element value="mothball-inactive-plugins"/>
 			</property>
 		</properties>
 	</rule>
@@ -16,7 +16,7 @@
 	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
 		<properties>
 			<property name="prefixes" type="array">
-				<element value="code_archive"/>
+				<element value="mothball_inactive_plugins"/>
 			</property>
 		</properties>
 	</rule>

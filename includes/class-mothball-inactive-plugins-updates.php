@@ -1,8 +1,8 @@
 <?php
 /**
- * Code Archive: update information for archived plugins, and updating them.
+ * Mothball Inactive Plugins: update information for archived plugins, and updating them.
  *
- * @package code-archive
+ * @package mothball-inactive-plugins
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -17,12 +17,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the same intervals core uses. Core's own update data is never changed:
  * results are kept in this plugin's option and only added to the Updates counts.
  */
-class Code_Archive_Updates {
+class Mothball_Inactive_Plugins_Updates {
 
 	/**
 	 * Option holding the last check and the updates found.
 	 */
-	const OPTION = 'code_archive_updates';
+	const OPTION = 'mothball_inactive_plugins_updates';
 
 	/**
 	 * Time between checks of the same archived plugins (as core: 12 hours).
@@ -42,16 +42,16 @@ class Code_Archive_Updates {
 	/**
 	 * The archive.
 	 *
-	 * @var Code_Archive_Store
+	 * @var Mothball_Inactive_Plugins_Store
 	 */
 	private $store;
 
 	/**
 	 * Hook the check to core's update-check events, and the counts.
 	 *
-	 * @param Code_Archive_Store $store The archive.
+	 * @param Mothball_Inactive_Plugins_Store $store The archive.
 	 */
-	public function __construct( Code_Archive_Store $store ) {
+	public function __construct( Mothball_Inactive_Plugins_Store $store ) {
 		$this->store = $store;
 
 		add_action( 'wp_update_plugins', array( $this, 'scheduled_check' ), 20 );
@@ -111,24 +111,22 @@ class Code_Archive_Updates {
 	/**
 	 * Saved check: 'checked' (time), 'signature', 'response' (updates by plugin basename).
 	 *
-	 * @return array{checked: int, signature: string, response: array<string, object>}
+	 * @return array{checked: int, signature: string, response: array<string, stdClass>}
 	 */
 	private function get_saved() {
 		$saved = get_site_option( self::OPTION, array() );
-		return wp_parse_args(
-			is_array( $saved ) ? $saved : array(),
-			array(
-				'checked'   => 0,
-				'signature' => '',
-				'response'  => array(),
-			)
+		$saved = is_array( $saved ) ? $saved : array();
+		return array(
+			'checked'   => (int) ( $saved['checked'] ?? 0 ),
+			'signature' => (string) ( $saved['signature'] ?? '' ),
+			'response'  => is_array( $saved['response'] ?? null ) ? $saved['response'] : array(),
 		);
 	}
 
 	/**
 	 * Save the check result.
 	 *
-	 * @param array $saved As get_saved().
+	 * @param array{checked: int, signature: string, response: array<string, stdClass>} $saved As get_saved().
 	 * @return void
 	 */
 	private function save( $saved ) {
@@ -142,16 +140,15 @@ class Code_Archive_Updates {
 	/**
 	 * Ask for updates to the archived plugins, as wp_update_plugins() does for installed ones.
 	 *
-	 * WordPress.org plugins are checked in one request. A plugin with an Update URI
-	 * on another host is passed to the `update_plugins_{$hostname}` filter, as core does,
-	 * so an active updater plugin can answer for it.
+	 * Only WordPress.org is asked, in one request, and only about plugins that come
+	 * from it: a plugin whose Update URI names another host is left out (as core
+	 * leaves it out of its own WordPress.org check) and gets no update while archived.
 	 *
 	 * @return void
 	 */
 	public function check() {
 		$archived = $this->store->get_plugins();
 		$response = array();
-		$locales  = array( get_user_locale() );
 
 		$wporg = array();
 		foreach ( $archived as $file => $entry ) {
@@ -162,31 +159,20 @@ class Code_Archive_Updates {
 			}
 			if ( '' === $hostname || in_array( $hostname, array( 'wordpress.org', 'w.org' ), true ) ) {
 				$wporg[ $file ] = $data;
-				continue;
-			}
-
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own hook, so updaters written for it also serve archived plugins.
-			$update = apply_filters( "update_plugins_{$hostname}", false, $data, $file, $locales );
-			if ( is_array( $update ) && isset( $update['version'], $update['package'] ) && version_compare( $update['version'], $data['Version'], '>' ) ) {
-				$update              = (object) $update;
-				$update->plugin      = $file;
-				$update->new_version = $update->version;
-				$update->slug        = $update->slug ?? $update->id ?? Code_Archive_Store::get_slug( $file );
-				$response[ $file ]   = $update;
 			}
 		}
 
 		if ( $wporg ) {
-			$response = array_merge( $response, $this->ask_wporg( $wporg, $locales ) );
+			$response = $this->ask_wporg( $wporg, array( get_user_locale() ) );
 		}
 
 		/**
 		 * Filters the updates found for archived plugins.
 		 *
-		 * @param object[] $response Update objects (as in core's update_plugins transient), keyed by plugin basename.
-		 * @param array[]  $archived Archived plugins (see Code_Archive_Store::get_plugins()).
+		 * @param stdClass[] $response Update objects (as in core's update_plugins transient), keyed by plugin basename.
+		 * @param array[]  $archived Archived plugins (see Mothball_Inactive_Plugins_Store::get_plugins()).
 		 */
-		$response = (array) apply_filters( 'code_archive_updates', $response, $archived );
+		$response = (array) apply_filters( 'mothball_inactive_plugins_updates', $response, $archived );
 
 		$this->save(
 			array(
@@ -200,9 +186,9 @@ class Code_Archive_Updates {
 	/**
 	 * Ask WordPress.org about some archived plugins.
 	 *
-	 * @param array[]  $plugins Plugin headers keyed by basename.
-	 * @param string[] $locales Locales.
-	 * @return object[] Updates keyed by basename.
+	 * @param array<string, array<string, mixed>> $plugins Plugin headers keyed by basename.
+	 * @param string[]                            $locales Locales.
+	 * @return stdClass[] Updates keyed by basename.
 	 */
 	private function ask_wporg( $plugins, $locales ) {
 		$args = array(
@@ -242,7 +228,7 @@ class Code_Archive_Updates {
 	/**
 	 * Updates available for archived plugins (only those still newer than the archived copy).
 	 *
-	 * @return array<string, object>
+	 * @return array<string, stdClass>
 	 */
 	public function get_updates() {
 		$archived = $this->store->get_plugins();
@@ -260,7 +246,7 @@ class Code_Archive_Updates {
 	 * The update available for an archived plugin.
 	 *
 	 * @param string $plugin_file Plugin basename.
-	 * @return object|null
+	 * @return stdClass|null
 	 */
 	public function get_update( $plugin_file ) {
 		return $this->get_updates()[ $plugin_file ] ?? null;
@@ -270,7 +256,7 @@ class Code_Archive_Updates {
 	 * Forget the update for a plugin.
 	 *
 	 * @param string $plugin_file Plugin basename.
-	 * @return object|null The update that was removed.
+	 * @return stdClass|null The update that was removed.
 	 */
 	private function forget( $plugin_file ) {
 		$saved  = $this->get_saved();
@@ -285,9 +271,9 @@ class Code_Archive_Updates {
 	/**
 	 * Count archived plugins' updates in the admin Updates counts (archived plugins are installed).
 	 *
-	 * @param array $update_data Counts and title.
-	 * @param array $titles      Title parts.
-	 * @return array
+	 * @param array<string, mixed> $update_data Counts and title.
+	 * @param array<string, mixed> $titles      Title parts.
+	 * @return array<string, mixed>
 	 */
 	public function update_data( $update_data, $titles = array() ) {
 		$count = count( $this->get_updates() );
@@ -303,6 +289,22 @@ class Code_Archive_Updates {
 		$titles['plugins']    = sprintf( _n( '%d Plugin Update', '%d Plugin Updates', $plugins ), $plugins ); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- core string, see above.
 		$update_data['title'] = esc_attr( implode( ', ', (array) $titles ) );
 		return $update_data;
+	}
+
+	/**
+	 * Whether an update package is a download from WordPress.org.
+	 *
+	 * The updates found come from WordPress.org, but the `mothball_inactive_plugins_updates`
+	 * filter could add others: those are never installed.
+	 *
+	 * @param string $package Package URL.
+	 * @return bool
+	 */
+	public static function is_wporg_package( $package ) {
+		$parts = wp_parse_url( (string) $package );
+		return is_array( $parts )
+			&& 'https' === ( $parts['scheme'] ?? '' )
+			&& 'downloads.wordpress.org' === strtolower( $parts['host'] ?? '' );
 	}
 
 	/**
@@ -323,19 +325,22 @@ class Code_Archive_Updates {
 	public function upgrade( $plugin_file, $skin = null ) {
 		$update = $this->get_update( $plugin_file );
 		if ( null === $update || empty( $update->package ) ) {
-			return new WP_Error( 'code_archive_no_update', __( 'There is no update available for this archived plugin.', 'code-archive' ) );
+			return new WP_Error( 'mothball_inactive_plugins_no_update', __( 'There is no update available for this archived plugin.', 'mothball-inactive-plugins' ) );
+		}
+		if ( ! self::is_wporg_package( $update->package ) ) {
+			return new WP_Error( 'mothball_inactive_plugins_not_wporg', __( 'Archived plugins are only updated from WordPress.org. Unarchive this plugin to update it.', 'mothball-inactive-plugins' ) );
 		}
 
 		$ready = $this->store->prepare();
 		if ( is_wp_error( $ready ) ) {
 			return $ready;
 		}
-		$target = WP_PLUGIN_DIR . '/' . ( str_contains( $plugin_file, '/' ) ? Code_Archive_Store::get_slug( $plugin_file ) : $plugin_file );
+		$target = Mothball_Inactive_Plugins_Store::plugin_path( $plugin_file );
 		if ( file_exists( $target ) ) {
 			return new WP_Error(
-				'code_archive_target_exists',
+				'mothball_inactive_plugins_target_exists',
 				/* translators: %s: Plugin folder or file name. */
-				sprintf( __( 'The plugins folder already holds %s, so the update was not installed.', 'code-archive' ), basename( $target ) )
+				sprintf( __( 'The plugins folder already holds %s, so the update was not installed.', 'mothball-inactive-plugins' ), basename( $target ) )
 			);
 		}
 
@@ -351,23 +356,23 @@ class Code_Archive_Updates {
 		}
 
 		$new_file = $upgrader->plugin_info();
-		if ( ! $result || is_wp_error( $result ) || ! $new_file || ! file_exists( WP_PLUGIN_DIR . '/' . $new_file ) ) {
+		if ( ! $result || is_wp_error( $result ) || ! $new_file || ! file_exists( Mothball_Inactive_Plugins_Store::plugins_dir() . '/' . $new_file ) ) {
 			// Remove anything the failed install left; the old zip stays.
 			$this->store->remove_extracted( $new_file ? $new_file : $plugin_file );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
 			$messages = method_exists( $skin, 'get_upgrade_messages' ) ? $skin->get_upgrade_messages() : array();
-			return new WP_Error( 'code_archive_update_failed', trim( __( 'The update failed; the archived copy is unchanged.', 'code-archive' ) . ' ' . html_entity_decode( wp_strip_all_tags( implode( ' ', $messages ) ), ENT_QUOTES, 'UTF-8' ) ) );
+			return new WP_Error( 'mothball_inactive_plugins_update_failed', trim( __( 'The update failed; the archived copy is unchanged.', 'mothball-inactive-plugins' ) . ' ' . html_entity_decode( wp_strip_all_tags( implode( ' ', $messages ) ), ENT_QUOTES, 'UTF-8' ) ) );
 		}
 
 		$this->store->reset();
 		$archived = $this->store->archive( $new_file, $plugin_file );
 		if ( is_wp_error( $archived ) ) {
 			return new WP_Error(
-				'code_archive_rearchive_failed',
+				'mothball_inactive_plugins_rearchive_failed',
 				/* translators: %s: Error message. */
-				sprintf( __( 'The plugin was updated but could not be archived again, so it has been left (inactive) in the plugins folder: %s', 'code-archive' ), $archived->get_error_message() )
+				sprintf( __( 'The plugin was updated but could not be archived again, so it has been left (inactive) in the plugins folder: %s', 'mothball-inactive-plugins' ), $archived->get_error_message() )
 			);
 		}
 		$this->forget( $plugin_file );

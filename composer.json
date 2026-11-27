@@ -1,5 +1,5 @@
 {
-    "name": "neilwjames/code-archive",
+    "name": "neilwjames/mothball-inactive-plugins",
     "description": "Keeps inactive WordPress plugins out of the plugins folder by archiving them as zip files.",
     "license": "GPL-3.0-or-later",
     "authors": [
@@ -8,23 +8,35 @@
             "email": "neil@familyjames.com"
         }
     ],
-    "require": {},
+    "require": {
+        "php": ">=8.2"
+    },
     "require-dev": {
         "phpcsstandards/phpcsutils": "^1.2",
         "phpcsstandards/phpcsextra": "^1.5.1",
         "wp-coding-standards/wpcs": "^3.4.1",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
-        "yoast/phpunit-polyfills": "*",
+        "yoast/phpunit-polyfills": "^4.0",
         "phpcompatibility/php-compatibility": "^9.3",
         "phpcompatibility/phpcompatibility-paragonie": "^1.3",
         "phpcompatibility/phpcompatibility-wp": "^2.1",
-        "phpunit/phpunit": "^9.6"
+        "phpunit/phpunit": "^9.6",
+        "phpstan/phpstan": "^2.3",
+        "szepeviktor/phpstan-wordpress": "^2.0",
+        "php-stubs/wordpress-tests-stubs": "^7.0"
     },
     "scripts": {
         "lint": "phpcs --standard=phpcs.ruleset.xml -p -s *.php includes/*.php tests/*.php",
-        "test": "phpunit --config=phpunit9.xml"
+        "test": "phpunit --config=phpunit9.xml",
+        "phpstan": [
+            "phpstan analyse --memory-limit=1G",
+            "phpstan analyse --memory-limit=1G -c phpstan-tests.neon.dist"
+        ]
     },
     "config": {
+        "platform": {
+            "php": "8.2"
+        },
         "bin-dir": "bin",
         "vendor-dir": "vendor",
         "allow-plugins": {

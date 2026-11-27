@@ -1,0 +1,324 @@
+<?php
+/**
+ * Tests for Mothball_Inactive_Plugins_Updates: finding, counting and applying updates to archived plugins.
+ *
+ * @package mothball-inactive-plugins
+ */
+
+/**
+ * Updates tests.
+ */
+class Mothball_Inactive_Plugins_Test_Updates extends Mothball_Inactive_Plugins_TestCase {
+
+	/**
+	 * Archive a dummy plugin.
+	 *
+	 * @param string                $slug    Slug.
+	 * @param string                $version Version.
+	 * @param array<string, string> $headers Extra headers.
+	 * @return string Plugin basename.
+	 */
+	private function archived( $slug, $version = '1.0', $headers = array() ) {
+		$file = $this->make_plugin( $slug, $version, false, $headers );
+		$this->assertTrue( $this->mip->store->archive( $file ) );
+		return $file;
+	}
+
+	/**
+	 * The check runs with core's update-check events, at core's intervals; a change in the archive re-checks.
+	 *
+	 * @return void
+	 */
+	public function test_check_follows_core_schedule() {
+		$file = $this->archived( 'mip-test-upd' );
+		$this->fake_api(
+			array(
+				$file => array(
+					'slug'        => 'mip-test-upd',
+					'new_version' => '2.0',
+					'package'     => 'https://example.com/mip-test-upd.zip',
+				),
+			),
+			$calls
+		);
+		$updates = $this->mip->updates;
+		$this->assertSame( 20, has_action( 'wp_update_plugins', array( $updates, 'scheduled_check' ) ) );
+		$this->assertSame( 20, has_action( 'load-plugins.php', array( $updates, 'scheduled_check' ) ) );
+		$this->assertSame( 20, has_action( 'load-update-core.php', array( $updates, 'updates_screen_check' ) ) );
+
+		$updates->scheduled_check();
+		$this->assertSame( 1, $calls );
+		$this->assertSame( '2.0', $updates->get_update( $file )->new_version );
+
+		// Checked just now: neither the next scheduled check nor the Updates screen asks again.
+		$updates->scheduled_check();
+		$updates->updates_screen_check();
+		$this->assertSame( 1, $calls );
+
+		// The Updates screen asks again after a minute, as core does.
+		$saved            = get_site_option( Mothball_Inactive_Plugins_Updates::OPTION );
+		$saved['checked'] = time() - 2 * MINUTE_IN_SECONDS;
+		update_site_option( Mothball_Inactive_Plugins_Updates::OPTION, $saved );
+		$updates->updates_screen_check();
+		$this->assertSame( 2, $calls );
+
+		// Archiving another plugin changes what is archived: checked at once.
+		$this->archived( 'mip-test-upd2' );
+		$updates->scheduled_check();
+		$this->assertSame( 3, $calls );
+	}
+
+	/**
+	 * Archiving and unarchiving clear core's plugin update data, so core checks again.
+	 *
+	 * @return void
+	 */
+	public function test_archive_and_unarchive_refresh_core_updates() {
+		$file = $this->make_plugin( 'mip-test-refresh' );
+		$this->fake_api( array(), $calls );
+
+		set_site_transient( 'update_plugins', (object) array( 'last_checked' => time() ) );
+		$this->mip->store->archive( $file );
+		$this->assertFalse( get_site_transient( 'update_plugins' ) );
+
+		set_site_transient( 'update_plugins', (object) array( 'last_checked' => time() ) );
+		$this->mip->store->unarchive( $file );
+		$this->assertFalse( get_site_transient( 'update_plugins' ) );
+	}
+
+	/**
+	 * An update not newer than the archived version is not offered.
+	 *
+	 * @return void
+	 */
+	public function test_older_or_same_version_is_ignored() {
+		$file = $this->archived( 'mip-test-same', '2.0' );
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '2.0',
+					'package'     => 'https://example.com/x.zip',
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+		$this->assertNull( $this->mip->updates->get_update( $file ) );
+	}
+
+	/**
+	 * A plugin whose Update URI names another host is neither sent to WordPress.org nor
+	 * passed to core's update_plugins_{hostname} filter: archived, it gets no update.
+	 *
+	 * @return void
+	 */
+	public function test_other_hosts_not_checked() {
+		$file  = $this->archived( 'mip-test-third', '1.0', array( 'Update URI' => 'https://updates.example.com/mip-test-third' ) );
+		$asked = 0;
+		$this->fake_api( array(), $calls );
+		add_filter(
+			'update_plugins_updates.example.com',
+			function () use ( &$asked ) {
+				++$asked;
+				return array(
+					'version' => '1.5',
+					'package' => 'https://updates.example.com/mip-test-third-1.5.zip',
+				);
+			}
+		);
+
+		$this->mip->updates->check();
+		$this->assertSame( 0, $calls, 'Not sent to WordPress.org.' );
+		$this->assertSame( 0, $asked, 'The other host is not asked.' );
+		$this->assertNull( $this->mip->updates->get_update( $file ) );
+	}
+
+	/**
+	 * Only packages from downloads.wordpress.org are installed, even if a filter adds another.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_only_from_wporg() {
+		$this->assertTrue( Mothball_Inactive_Plugins_Updates::is_wporg_package( 'https://downloads.wordpress.org/plugin/hello-dolly.1.7.2.zip' ) );
+		$this->assertFalse( Mothball_Inactive_Plugins_Updates::is_wporg_package( 'http://downloads.wordpress.org/plugin/hello-dolly.zip' ) );
+		$this->assertFalse( Mothball_Inactive_Plugins_Updates::is_wporg_package( 'https://downloads.wordpress.org.example.com/x.zip' ) );
+		$this->assertFalse( Mothball_Inactive_Plugins_Updates::is_wporg_package( get_temp_dir() . 'x.zip' ) );
+
+		$file = $this->archived( 'mip-test-elsewhere', '1.0' );
+		$zip  = $this->archive_dir . '/mip-test-elsewhere.zip';
+		$md5  = md5_file( $zip );
+		$this->fake_api( array(), $calls );
+		add_filter(
+			'mothball_inactive_plugins_updates',
+			fn( $response ) => $response + array(
+				$file => (object) array(
+					'plugin'      => $file,
+					'slug'        => 'mip-test-elsewhere',
+					'new_version' => '2.0',
+					'package'     => 'https://example.com/mip-test-elsewhere.2.0.zip',
+				),
+			)
+		);
+		$this->mip->updates->check();
+
+		$this->assertSame( 'mothball_inactive_plugins_not_wporg', $this->mip->updates->upgrade( $file )->get_error_code() );
+		$this->assertSame( $md5, md5_file( $zip ) );
+		$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/mip-test-elsewhere' );
+	}
+
+	/**
+	 * Archived updates are added to the admin Updates counts and title.
+	 *
+	 * @return void
+	 */
+	public function test_update_counts_include_archived() {
+		$this->login_admin();
+		$file = $this->archived( 'mip-test-count' );
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '1.1',
+					'package'     => 'https://example.com/x.zip',
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+
+		$data = wp_get_update_data();
+		$this->assertSame( 1, $data['counts']['plugins'] );
+		$this->assertSame( 1, $data['counts']['total'] );
+		$this->assertStringContainsString( '1 Plugin Update', $data['title'] );
+	}
+
+	/**
+	 * Updating: the new version is installed from the package and archived in place of the old zip. Never activated.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_round_trip() {
+		$file    = $this->archived( 'mip-test-up', '1.0' );
+		$package = 'https://downloads.wordpress.org/plugin/mip-test-up.2.0.zip';
+		$this->serve_package( $package, $this->make_package( 'mip-test-up', '2.0', get_temp_dir() . 'mip-test-up-2.0.zip' ) );
+		$this->fake_api(
+			array(
+				$file => array(
+					'slug'        => 'mip-test-up',
+					'new_version' => '2.0',
+					'package'     => $package,
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+
+		$result = $this->mip->updates->upgrade( $file );
+
+		$this->assertSame( $file, $result );
+		$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/mip-test-up' );
+		$this->mip->store->reset();
+		$this->assertSame( '2.0', $this->mip->store->get_plugins()[ $file ]['data']['Version'] );
+		$this->assertNull( $this->mip->updates->get_update( $file ) );
+		$this->assertFalse( is_plugin_active( $file ) );
+		$this->assertSame( array( 'mip-test-up.zip' ), array_values( preg_grep( '/\.zip/', scandir( $this->archive_dir ) ) ) );
+	}
+
+	/**
+	 * A failed update leaves the archived copy as it was and nothing in the plugins folder.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_failure_keeps_archive() {
+		$file = $this->archived( 'mip-test-fail', '1.0' );
+		$zip  = $this->archive_dir . '/mip-test-fail.zip';
+		$md5  = md5_file( $zip );
+		// Not a zip: the install fails. Core deletes the "downloaded" file afterwards.
+		$broken = get_temp_dir() . 'mip-test-broken.zip';
+		$this->write_file( $broken, 'not a zip' );
+		$this->serve_package( 'https://downloads.wordpress.org/plugin/mip-test-fail.2.0.zip', $broken );
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '2.0',
+					'package'     => 'https://downloads.wordpress.org/plugin/mip-test-fail.2.0.zip',
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+
+		$result = $this->mip->updates->upgrade( $file );
+
+		$this->assertWPError( $result );
+		$this->assertSame( $md5, md5_file( $zip ) );
+		$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/mip-test-fail' );
+		$this->assertNotNull( $this->mip->updates->get_update( $file ), 'The update is still offered.' );
+	}
+
+	/**
+	 * Without an update there is nothing to do.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_without_update() {
+		$file = $this->archived( 'mip-test-noup' );
+		$this->assertSame( 'mothball_inactive_plugins_no_update', $this->mip->updates->upgrade( $file )->get_error_code() );
+		$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/mip-test-noup' );
+	}
+
+	/**
+	 * An update is not installed over a plugin of the same name in the plugins folder.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_refuses_when_target_exists() {
+		$file = $this->archived( 'mip-test-busy', '1.0' );
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '2.0',
+					'package'     => 'https://downloads.wordpress.org/plugin/mip-test-busy.2.0.zip',
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+		$this->make_plugin( 'mip-test-busy', '5.0' );
+
+		$this->assertSame( 'mothball_inactive_plugins_target_exists', $this->mip->updates->upgrade( $file )->get_error_code() );
+		$this->assertStringContainsString( 'Version: 5.0', $this->read_file( WP_PLUGIN_DIR . '/' . $file ) );
+		$this->assertFileExists( $this->archive_dir . '/mip-test-busy.zip' );
+	}
+
+	/**
+	 * An updated plugin keeps the date it was first archived.
+	 *
+	 * @return void
+	 */
+	public function test_update_keeps_archive_date() {
+		$file                       = $this->archived( 'mip-test-olddate', '1.0' );
+		$cache                      = get_site_option( Mothball_Inactive_Plugins_Store::CACHE_OPTION );
+		$cache[ $file ]['archived'] = 1000000000;
+		update_site_option( Mothball_Inactive_Plugins_Store::CACHE_OPTION, $cache );
+		$this->mip->store->reset();
+
+		$package = 'https://downloads.wordpress.org/plugin/mip-test-olddate.2.0.zip';
+		$this->serve_package( $package, $this->make_package( 'mip-test-olddate', '2.0', get_temp_dir() . 'mip-test-olddate-2.0.zip' ) );
+		$this->fake_api(
+			array(
+				$file => array(
+					'slug'        => 'mip-test-olddate',
+					'new_version' => '2.0',
+					'package'     => $package,
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+		$this->assertSame( $file, $this->mip->updates->upgrade( $file ) );
+
+		$this->mip->store->reset();
+		$this->assertSame( '2.0', $this->mip->store->get_plugins()[ $file ]['data']['Version'] );
+		$this->assertSame( 1000000000, $this->mip->store->archived_time( $file ) );
+	}
+}

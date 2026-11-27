@@ -1,4 +1,4 @@
 To raise security issues, see:
-https://github.com/NeilWJames/code-archive/blob/main/docs/SECURITY.md
+https://github.com/NeilWJames/mothball-inactive-plugins/blob/main/docs/SECURITY.md
 
 SBOM: not applicable

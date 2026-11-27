@@ -1,0 +1,27 @@
+# PHPStan for the tests: composer phpstan (runs after phpstan.neon.dist).
+includes:
+	- phpstan.neon.dist
+
+parameters:
+	# Level 7 and above mostly flag the test factories returning int|WP_Error.
+	level: 6
+	paths!:
+		- tests/
+	# The plugin code is checked by phpstan.neon.dist; here it is only read.
+	scanFiles:
+		- mothball-inactive-plugins.php
+		- vendor/php-stubs/wordpress-tests-stubs/wordpress-tests-stubs.php
+	scanDirectories:
+		- includes/
+	ignoreErrors:
+		-
+			# Core returns the key title; the stubs follow its docblock, which calls it update_title.
+			message: '#^Offset ''title'' does not exist on array\{counts: .*update_title: string\}\.$#'
+			identifier: offsetAccess.notFound
+			path: tests/class-mothball-inactive-plugins-test-updates.php
+			count: 1
+		-
+			# The wp_redirect callback throws on purpose, to stop the redirect inside a test.
+			identifier: return.missing
+			path: tests/trait-mothball-inactive-plugins-fixtures.php
+			count: 1

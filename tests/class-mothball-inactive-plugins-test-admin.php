@@ -1,14 +1,14 @@
 <?php
 /**
- * Tests for Code_Archive: the Plugins screen and the admin actions.
+ * Tests for Mothball_Inactive_Plugins: the Plugins screen and the admin actions.
  *
- * @package code-archive
+ * @package mothball-inactive-plugins
  */
 
 /**
  * Admin tests.
  */
-class Code_Archive_Test_Admin extends Code_Archive_TestCase {
+class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_TestCase {
 
 	/**
 	 * Set up: an administrator on the (network) Plugins screen.
@@ -29,7 +29,7 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 */
 	private function archived( $slug ) {
 		$file = $this->make_plugin( $slug );
-		$this->assertTrue( $this->ca->store->archive( $file ) );
+		$this->assertTrue( $this->mip->store->archive( $file ) );
 		return $file;
 	}
 
@@ -39,8 +39,8 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_plugins_list_adds_archived() {
-		$file    = $this->archived( 'ca-test-list' );
-		$plugins = $this->ca->plugins_list(
+		$file    = $this->archived( 'mip-test-list' );
+		$plugins = $this->mip->plugins_list(
 			array(
 				'all'    => array(),
 				'search' => array(),
@@ -48,8 +48,8 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 		);
 		$this->assertArrayHasKey( $file, $plugins['archived'] );
 		$this->assertArrayHasKey( $file, $plugins['all'] );
-		$this->assertTrue( $plugins['archived'][ $file ]['code_archive'] );
-		$this->assertSame( 'Test ca-test-list', $plugins['all'][ $file ]['Name'] );
+		$this->assertTrue( $plugins['archived'][ $file ]['mothball_inactive_plugins'] );
+		$this->assertSame( 'Test mip-test-list', $plugins['all'][ $file ]['Name'] );
 	}
 
 	/**
@@ -61,9 +61,9 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Multisite only.' );
 		}
-		$this->archived( 'ca-test-sub' );
+		$this->archived( 'mip-test-sub' );
 		set_current_screen( 'plugins' );
-		$this->assertSame( array( 'all' => array() ), $this->ca->plugins_list( array( 'all' => array() ) ) );
+		$this->assertSame( array( 'all' => array() ), $this->mip->plugins_list( array( 'all' => array() ) ) );
 	}
 
 	/**
@@ -76,7 +76,7 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 		$totals = array( 'archived' => 3 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- list-table global set as core does.
 		$status = 'archived'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- list-table global set as core does.
 
-		$views = $this->ca->views( array( 'archived' => 'archived (3)' ) );
+		$views = $this->mip->views( array( 'archived' => 'archived (3)' ) );
 		$this->assertStringContainsString( '>Archived <span class="count">(3)</span>', $views['archived'] );
 		$this->assertStringContainsString( 'aria-current="page"', $views['archived'] );
 		$this->assertStringContainsString( 'plugin_status=archived', $views['archived'] );
@@ -88,19 +88,19 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_archived_row_only_unarchive() {
-		$file    = $this->archived( 'ca-test-row' );
-		$actions = $this->ca->action_links(
+		$file    = $this->archived( 'mip-test-row' );
+		$actions = $this->mip->action_links(
 			array(
 				'activate' => 'x',
 				'delete'   => 'y',
 			),
 			$file,
-			array( 'Name' => 'Test ca-test-row' ),
+			array( 'Name' => 'Test mip-test-row' ),
 			'all'
 		);
-		$this->assertSame( array( 'code-archive-unarchive' ), array_keys( $actions ) );
-		$this->assertStringContainsString( 'action=code_archive_unarchive', $actions['code-archive-unarchive'] );
-		$this->assertStringContainsString( '_wpnonce=', $actions['code-archive-unarchive'] );
+		$this->assertSame( array( 'mothball-inactive-plugins-unarchive' ), array_keys( $actions ) );
+		$this->assertStringContainsString( 'action=mothball_inactive_plugins_unarchive', $actions['mothball-inactive-plugins-unarchive'] );
+		$this->assertStringContainsString( '_wpnonce=', $actions['mothball-inactive-plugins-unarchive'] );
 	}
 
 	/**
@@ -109,15 +109,15 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_archive_action_for_inactive_only() {
-		$file    = $this->make_plugin( 'ca-test-act' );
-		$actions = $this->ca->action_links( array( 'activate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
-		$this->assertArrayHasKey( 'code-archive-archive', $actions );
+		$file    = $this->make_plugin( 'mip-test-act' );
+		$actions = $this->mip->action_links( array( 'activate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-archive', $actions );
 		$this->assertArrayHasKey( 'activate', $actions );
 
 		update_option( 'active_plugins', array( $file ) );
-		$actions = $this->ca->action_links( array( 'deactivate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
+		$actions = $this->mip->action_links( array( 'deactivate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
 		update_option( 'active_plugins', array() );
-		$this->assertArrayNotHasKey( 'code-archive-archive', $actions );
+		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-archive', $actions );
 	}
 
 	/**
@@ -126,9 +126,9 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_no_actions_without_capability() {
-		$file = $this->make_plugin( 'ca-test-cap' );
+		$file = $this->make_plugin( 'mip-test-cap' );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$actions = $this->ca->action_links( array(), $file, array( 'Name' => 'Test' ), 'all' );
+		$actions = $this->mip->action_links( array(), $file, array( 'Name' => 'Test' ), 'all' );
 		$this->assertSame( array(), $actions );
 	}
 
@@ -138,11 +138,14 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_row_meta_and_auto_update() {
-		$file = $this->archived( 'ca-test-meta' );
-		$meta = $this->ca->row_meta( array( 'By me' ), $file, array(), 'all' );
+		$file = $this->archived( 'mip-test-meta' );
+		$meta = $this->mip->row_meta( array( 'By me' ), $file, array(), 'all' );
 		$this->assertStringContainsString( 'Archived', $meta[0] );
-		$this->assertSame( '', $this->ca->auto_update_html( '<a>toggle</a>', $file ) );
-		$this->assertSame( '<a>toggle</a>', $this->ca->auto_update_html( '<a>toggle</a>', 'ca-test-other/ca-test-other.php' ) );
+		$this->assertStringContainsString( 'Archived on ' . wp_date( (string) get_option( 'date_format' ) ), $meta[1] );
+		$this->assertStringContainsString( 'ago)', $meta[1] );
+		$this->assertSame( 'By me', $meta[2] );
+		$this->assertSame( '', $this->mip->auto_update_html( '<a>toggle</a>', $file ) );
+		$this->assertSame( '<a>toggle</a>', $this->mip->auto_update_html( '<a>toggle</a>', 'mip-test-other/mip-test-other.php' ) );
 	}
 
 	/**
@@ -152,16 +155,16 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 */
 	public function test_bulk_actions() {
 		global $status;
-		$this->archived( 'ca-test-bulkview' );
+		$this->archived( 'mip-test-bulkview' );
 
 		$status = 'archived'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- list-table global set as core does.
-		$this->assertSame( array( 'code-archive-unarchive' ), array_keys( $this->ca->bulk_actions( array( 'delete-selected' => 'Delete' ) ) ) );
+		$this->assertSame( array( 'mothball-inactive-plugins-unarchive' ), array_keys( $this->mip->bulk_actions( array( 'delete-selected' => 'Delete' ) ) ) );
 
 		$status  = 'all'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- list-table global set as core does.
-		$actions = $this->ca->bulk_actions( array( 'delete-selected' => 'Delete' ) );
+		$actions = $this->mip->bulk_actions( array( 'delete-selected' => 'Delete' ) );
 		$this->assertArrayHasKey( 'delete-selected', $actions );
-		$this->assertArrayHasKey( 'code-archive-archive', $actions );
-		$this->assertArrayHasKey( 'code-archive-unarchive', $actions );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-archive', $actions );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-unarchive', $actions );
 	}
 
 	/**
@@ -170,19 +173,19 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_core_bulk_actions_skip_archived() {
-		$archived  = $this->archived( 'ca-test-skip' );
-		$installed = $this->make_plugin( 'ca-test-keep' );
+		$archived  = $this->archived( 'mip-test-skip' );
+		$installed = $this->make_plugin( 'mip-test-keep' );
 
 		$_POST['_wpnonce'] = wp_create_nonce( 'bulk-plugins' );
 		$_POST['action']   = 'delete-selected';
 		$_POST['checked']  = array( $archived, $installed );
-		$this->ca->load_plugins_screen();
+		$this->mip->load_plugins_screen();
 		$this->assertSame( array( $installed ), $this->posted_checked() );
 
 		// This plugin's own bulk actions keep them.
-		$_POST['action']  = 'code-archive-unarchive';
+		$_POST['action']  = 'mothball-inactive-plugins-unarchive';
 		$_POST['checked'] = array( $archived, $installed );
-		$this->ca->load_plugins_screen();
+		$this->mip->load_plugins_screen();
 		$this->assertSame( array( $archived, $installed ), $this->posted_checked() );
 	}
 
@@ -192,22 +195,22 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_handle_bulk() {
-		$one = $this->make_plugin( 'ca-test-b1' );
-		$two = $this->make_plugin( 'ca-test-b2' );
+		$one = $this->make_plugin( 'mip-test-b1' );
+		$two = $this->make_plugin( 'mip-test-b2' );
 		$this->set_request( array( '_wpnonce' => wp_create_nonce( 'bulk-plugins' ) ) );
 
-		$back = $this->ca->handle_bulk( 'http://example.org/wp-admin/plugins.php', 'code-archive-archive', array( $one, $two ) );
+		$back = $this->mip->handle_bulk( 'http://example.org/wp-admin/plugins.php', 'mothball-inactive-plugins-archive', array( $one, $two ) );
 		$this->assertSame( 'http://example.org/wp-admin/plugins.php', $back );
-		$this->assertTrue( $this->ca->store->is_archived( $one ) );
-		$this->assertTrue( $this->ca->store->is_archived( $two ) );
+		$this->assertTrue( $this->mip->store->is_archived( $one ) );
+		$this->assertTrue( $this->mip->store->is_archived( $two ) );
 		$this->assertSame( '2 plugins archived.', $this->queued_notices()[0]['message'] );
 
-		$this->ca->handle_bulk( 'x', 'code-archive-unarchive', array( $one, '../evil.php' ) );
-		$this->assertFalse( $this->ca->store->is_archived( $one ) );
-		$this->assertTrue( $this->ca->store->is_archived( $two ) );
+		$this->mip->handle_bulk( 'x', 'mothball-inactive-plugins-unarchive', array( $one, '../evil.php' ) );
+		$this->assertFalse( $this->mip->store->is_archived( $one ) );
+		$this->assertTrue( $this->mip->store->is_archived( $two ) );
 
 		// Other actions pass through untouched.
-		$this->assertSame( 'y', $this->ca->handle_bulk( 'y', 'activate-selected', array( $two ) ) );
+		$this->assertSame( 'y', $this->mip->handle_bulk( 'y', 'activate-selected', array( $two ) ) );
 	}
 
 	/**
@@ -216,22 +219,22 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_handle_archive() {
-		$file = $this->make_plugin( 'ca-test-handle' );
+		$file = $this->make_plugin( 'mip-test-handle' );
 		$this->set_request(
 			array(
 				'plugin'   => $file,
-				'_wpnonce' => wp_create_nonce( 'code_archive_archive_' . $file ),
+				'_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_archive_' . $file ),
 			)
 		);
 		$this->expect_redirect();
 
 		try {
-			$this->ca->handle_archive();
+			$this->mip->handle_archive();
 			$this->fail( 'Expected a redirect.' );
-		} catch ( Code_Archive_Redirect_Exception $e ) {
+		} catch ( Mothball_Inactive_Plugins_Redirect_Exception $e ) {
 			$this->assertStringContainsString( 'plugins.php', $e->getMessage() );
 		}
-		$this->assertTrue( $this->ca->store->is_archived( $file ) );
+		$this->assertTrue( $this->mip->store->is_archived( $file ) );
 		$this->assertSame( 'success', $this->queued_notices()[0]['type'] );
 	}
 
@@ -241,7 +244,7 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_handle_unarchive_bad_nonce() {
-		$file = $this->archived( 'ca-test-nonce' );
+		$file = $this->archived( 'mip-test-nonce' );
 		$this->set_request(
 			array(
 				'plugin'   => $file,
@@ -251,9 +254,9 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 
 		$this->expectException( WPDieException::class );
 		try {
-			$this->ca->handle_unarchive();
+			$this->mip->handle_unarchive();
 		} finally {
-			$this->assertTrue( $this->ca->store->is_archived( $file ) );
+			$this->assertTrue( $this->mip->store->is_archived( $file ) );
 		}
 	}
 
@@ -263,7 +266,7 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_handle_archive_bad_nonce() {
-		$file = $this->make_plugin( 'ca-test-nonce-a' );
+		$file = $this->make_plugin( 'mip-test-nonce-a' );
 		$this->set_request(
 			array(
 				'plugin'   => $file,
@@ -273,10 +276,10 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 
 		$this->expectException( WPDieException::class );
 		try {
-			$this->ca->handle_archive();
+			$this->mip->handle_archive();
 		} finally {
 			$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
-			$this->assertFalse( $this->ca->store->is_archived( $file ) );
+			$this->assertFalse( $this->mip->store->is_archived( $file ) );
 		}
 	}
 
@@ -286,21 +289,21 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_nonce_is_per_plugin() {
-		$mine  = $this->make_plugin( 'ca-test-nonce-mine' );
-		$other = $this->make_plugin( 'ca-test-nonce-other' );
+		$mine  = $this->make_plugin( 'mip-test-nonce-mine' );
+		$other = $this->make_plugin( 'mip-test-nonce-other' );
 		$this->set_request(
 			array(
 				'plugin'   => $other,
-				'_wpnonce' => wp_create_nonce( 'code_archive_archive_' . $mine ),
+				'_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_archive_' . $mine ),
 			)
 		);
 
 		$this->expectException( WPDieException::class );
 		try {
-			$this->ca->handle_archive();
+			$this->mip->handle_archive();
 		} finally {
-			$this->assertFalse( $this->ca->store->is_archived( $other ) );
-			$this->assertFalse( $this->ca->store->is_archived( $mine ) );
+			$this->assertFalse( $this->mip->store->is_archived( $other ) );
+			$this->assertFalse( $this->mip->store->is_archived( $mine ) );
 		}
 	}
 
@@ -310,22 +313,22 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_handle_update_bad_nonce() {
-		$file = $this->archived( 'ca-test-nonce-u' );
-		$zip  = $this->archive_dir . '/ca-test-nonce-u.zip';
+		$file = $this->archived( 'mip-test-nonce-u' );
+		$zip  = $this->archive_dir . '/mip-test-nonce-u.zip';
 		$md5  = md5_file( $zip );
 		$this->set_request(
 			array(
 				'plugin'   => $file,
-				'_wpnonce' => wp_create_nonce( 'code_archive_unarchive_' . $file ),
+				'_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_unarchive_' . $file ),
 			)
 		);
 
 		$this->expectException( WPDieException::class );
 		try {
-			$this->ca->handle_update();
+			$this->mip->handle_update();
 		} finally {
 			$this->assertSame( $md5, md5_file( $zip ) );
-			$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/ca-test-nonce-u' );
+			$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/mip-test-nonce-u' );
 		}
 	}
 
@@ -335,14 +338,14 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_handle_bulk_bad_nonce() {
-		$file = $this->make_plugin( 'ca-test-nonce-b' );
+		$file = $this->make_plugin( 'mip-test-nonce-b' );
 		$this->set_request( array( '_wpnonce' => 'bad' ) );
 
 		$this->expectException( WPDieException::class );
 		try {
-			$this->ca->handle_bulk( 'x', 'code-archive-archive', array( $file ) );
+			$this->mip->handle_bulk( 'x', 'mothball-inactive-plugins-archive', array( $file ) );
 		} finally {
-			$this->assertFalse( $this->ca->store->is_archived( $file ) );
+			$this->assertFalse( $this->mip->store->is_archived( $file ) );
 			$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
 		}
 	}
@@ -353,17 +356,17 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_notices_shown_once() {
-		$file = $this->make_plugin( 'ca-test-notice' );
+		$file = $this->make_plugin( 'mip-test-notice' );
 		$this->set_request( array( '_wpnonce' => wp_create_nonce( 'bulk-plugins' ) ) );
-		$this->ca->handle_bulk( 'x', 'code-archive-archive', array( $file ) );
+		$this->mip->handle_bulk( 'x', 'mothball-inactive-plugins-archive', array( $file ) );
 
 		ob_start();
-		$this->ca->notices();
+		$this->mip->notices();
 		$out = ob_get_clean();
 		$this->assertStringContainsString( '1 plugin archived.', $out );
 
 		ob_start();
-		$this->ca->notices();
+		$this->mip->notices();
 		$this->assertStringNotContainsString( 'archived.', ob_get_clean() );
 	}
 
@@ -373,7 +376,7 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	 * @return void
 	 */
 	public function test_update_row() {
-		$file = $this->archived( 'ca-test-urow' );
+		$file = $this->archived( 'mip-test-urow' );
 		$this->fake_api(
 			array(
 				$file => array(
@@ -383,13 +386,14 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 			),
 			$calls
 		);
-		$this->ca->updates->check();
+		$this->mip->updates->check();
 
 		ob_start();
-		$this->ca->update_row( $file, array( 'Name' => 'Test ca-test-urow' ), 'archived' );
+		$this->mip->update_row( $file, array( 'Name' => 'Test mip-test-urow' ), 'archived' );
 		$out = ob_get_clean();
-		$this->assertStringContainsString( 'There is a new version of Test ca-test-urow available: 1.1.', $out );
-		$this->assertStringContainsString( 'action=code_archive_update', $out );
+		$this->assertStringContainsString( 'There is a new version of Test mip-test-urow available: 1.1.', $out );
+		$this->assertStringContainsString( 'action=mothball_inactive_plugins_update', $out );
+		$this->assertStringContainsString( 'aria-label="Update Test mip-test-urow now"', $out, 'Update now names its plugin for screen readers.' );
 	}
 
 	/**
@@ -400,12 +404,12 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	public function test_list_table_renders_archived_rows() {
 		global $status, $s;
 		$s    = ''; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- set by plugins.php before the table is built.
-		$file = $this->archived( 'ca-test-table' );
-		$this->make_plugin( 'ca-test-installed' );
+		$file = $this->archived( 'mip-test-table' );
+		$this->make_plugin( 'mip-test-installed' );
 
 		foreach ( array( 'archived', 'all' ) as $view ) {
 			$_REQUEST['plugin_status'] = $view;
-			$table                     = _get_list_table( 'WP_Plugins_List_Table', array( 'screen' => get_current_screen() ) );
+			$table                     = _get_list_table( 'WP_Plugins_List_Table', array( 'screen' => get_current_screen()->id ) );
 			$table->prepare_items();
 			$this->assertSame( $view, $status );
 
@@ -414,13 +418,13 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 			$table->display_rows();
 			$out = ob_get_clean();
 
-			$this->assertStringContainsString( 'Test ca-test-table', $out, $view );
+			$this->assertStringContainsString( 'Test mip-test-table', $out, $view );
 			$this->assertStringContainsString( '>Archived <span class="count">(1)</span>', $out, $view );
-			$this->assertStringContainsString( 'action=code_archive_unarchive', $out, $view );
+			$this->assertStringContainsString( 'action=mothball_inactive_plugins_unarchive', $out, $view );
 			$this->assertStringNotContainsString( 'plugin=' . rawurlencode( $file ) . '&amp;plugin_status', $out, $view . ': no core action links for the archived row.' );
 		}
-		$this->assertStringContainsString( 'Test ca-test-installed', $out );
-		$this->assertStringContainsString( 'action=code_archive_archive', $out );
+		$this->assertStringContainsString( 'Test mip-test-installed', $out );
+		$this->assertStringContainsString( 'action=mothball_inactive_plugins_archive', $out );
 	}
 
 	/**
@@ -436,9 +440,30 @@ class Code_Archive_Test_Admin extends Code_Archive_TestCase {
 	}
 
 	/**
+	 * With file changes disabled, no Archive, Unarchive or Update now is offered, and the screen says why.
+	 *
+	 * @return void
+	 */
+	public function test_no_actions_when_file_mods_disallowed() {
+		global $status;
+		$archived  = $this->archived( 'mip-test-locked' );
+		$installed = $this->make_plugin( 'mip-test-locked2' );
+		add_filter( 'file_mod_allowed', '__return_false' );
+
+		$this->assertSame( array(), $this->mip->action_links( array(), $archived, array( 'Name' => 'Locked' ), 'all' ) );
+		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-archive', $this->mip->action_links( array(), $installed, array( 'Name' => 'Locked 2' ), 'all' ) );
+		$status = 'all'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- list-table global set as core does.
+		$this->assertSame( array( 'delete-selected' ), array_keys( $this->mip->bulk_actions( array( 'delete-selected' => 'Delete' ) ) ) );
+
+		ob_start();
+		$this->mip->notices();
+		$this->assertStringContainsString( 'DISALLOW_FILE_MODS', (string) ob_get_clean() );
+	}
+
+	/**
 	 * Set the query arguments of an admin action request.
 	 *
-	 * @param array $args Query arguments.
+	 * @param array<string, string> $args Query arguments.
 	 * @return void
 	 */
 	private function set_request( $args ) {
