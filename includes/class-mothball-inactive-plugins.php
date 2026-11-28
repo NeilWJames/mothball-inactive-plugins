@@ -958,20 +958,37 @@ class Mothball_Inactive_Plugins {
 	/**
 	 * Admin action: download the log as CSV.
 	 *
+	 * Only sends what log_csv_file() returns, then exits, which would end a test run:
+	 * the checks and the file are tested through log_csv_file().
+	 *
+	 * @codeCoverageIgnore
 	 * @return void
 	 */
 	public function handle_log_csv() {
+		$file = $this->log_csv_file();
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $file['name'] . '"' );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a CSV download, not HTML; every cell is quoted by Mothball_Inactive_Plugins_Log::csv().
+		echo $file['content'];
+		exit;
+	}
+
+	/**
+	 * The log download, after checking the nonce and the user's capability.
+	 *
+	 * @return array{name: string, content: string} File name and contents.
+	 */
+	public function log_csv_file() {
 		check_admin_referer( 'mothball_inactive_plugins_log_csv' );
 		if ( ! current_user_can( 'activate_plugins' ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to see the archive log.', 'mothball-inactive-plugins' ), 403 );
 		}
-		nocache_headers();
-		header( 'Content-Type: text/csv; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="mothball-inactive-plugins-log-' . gmdate( 'Y-m-d' ) . '.csv"' );
-		// A byte-order mark so spreadsheets read the file as UTF-8.
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a CSV download, not HTML; every cell is quoted by Mothball_Inactive_Plugins_Log::csv().
-		echo "\xEF\xBB\xBF" . $this->log->csv();
-		exit;
+		return array(
+			'name'    => 'mothball-inactive-plugins-log-' . gmdate( 'Y-m-d' ) . '.csv',
+			// A byte-order mark so spreadsheets read the file as UTF-8.
+			'content' => "\xEF\xBB\xBF" . $this->log->csv(),
+		);
 	}
 
 	/**

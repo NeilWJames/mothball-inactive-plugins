@@ -209,6 +209,14 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 		$this->mip->load_plugins_screen();
 		$this->assertSame( array( $installed ), $this->posted_checked() );
 
+		// The same from the bottom menu (action2), with the top one left at "Bulk actions".
+		$_POST['action']  = '-1';
+		$_POST['action2'] = 'delete-selected';
+		$_POST['checked'] = array( $archived, $installed );
+		$this->mip->load_plugins_screen();
+		$this->assertSame( array( $installed ), $this->posted_checked() );
+		unset( $_POST['action2'] );
+
 		// This plugin's own bulk actions keep them.
 		$_POST['action']  = 'mothball-inactive-plugins-unarchive';
 		$_POST['checked'] = array( $archived, $installed );
@@ -510,8 +518,195 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 	}
 
 	/**
+	 * The Unarchive admin action checks its nonce, unarchives (inactive), logs it, queues a notice and goes back.
+	 *
+	 * @return void
+	 */
+	public function test_handle_unarchive() {
+		$file = $this->archived( 'mip-test-unarch' );
+		$this->run_action( 'unarchive', $file );
+
+		$this->assertFalse( $this->mip->store->is_archived( $file ) );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
+		$this->assertFalse( is_plugin_active( $file ) );
+		$notice = $this->queued_notices()[0];
+		$this->assertSame( 'success', $notice['type'] );
+		$this->assertSame( 'Test mip-test-unarch unarchived. It is in the plugins folder, inactive.', $notice['message'] );
+		$entry = $this->mip->log->get_entries()[0];
+		$this->assertSame( 'unarchive', $entry['action'] );
+		$this->assertSame( 'ok', $entry['result'] );
+	}
+
+	/**
+	 * Failures of the single-plugin actions are logged and shown with the plugin's name, and nothing moves.
+	 *
+	 * @return void
+	 */
+	public function test_single_actions_report_failures() {
+		// Unarchive: not in the archive.
+		$installed = $this->make_plugin( 'mip-test-notarch' );
+		$this->run_action( 'unarchive', $installed );
+		$notice = $this->queued_notices()[0];
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( 'Test mip-test-notarch: The plugin is not in the archive.', $notice['message'] );
+		$this->assertSame( 'error', $this->mip->log->get_entries()[0]['result'] );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $installed );
+		delete_transient( 'mothball_inactive_plugins_notice_' . get_current_user_id() );
+
+		// Archive: active.
+		update_option( 'active_plugins', array( $installed ) );
+		$this->run_action( 'archive', $installed );
+		update_option( 'active_plugins', array() );
+		$notice = $this->queued_notices()[0];
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertStringStartsWith( 'Test mip-test-notarch: Only inactive plugins can be archived.', $notice['message'] );
+		$this->assertFalse( $this->mip->store->is_archived( $installed ) );
+		delete_transient( 'mothball_inactive_plugins_notice_' . get_current_user_id() );
+
+		// Update now: no update available.
+		$archived = $this->archived( 'mip-test-noupd' );
+		$this->run_action( 'update', $archived );
+		$notice = $this->queued_notices()[0];
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( 'Test mip-test-noupd: There is no update available for this archived plugin.', $notice['message'] );
+		$entry = $this->mip->log->get_entries()[0];
+		$this->assertSame( array( 'update', 'error', 'There is no update available for this archived plugin.' ), array( $entry['action'], $entry['result'], $entry['message'] ) );
+		$this->assertTrue( $this->mip->store->is_archived( $archived ) );
+	}
+
+	/**
+	 * Users without the capabilities are stopped (even with a valid nonce), and a request without a plugin is refused.
+	 *
+	 * @return void
+	 */
+	public function test_actions_check_capability_and_plugin() {
+		$installed = $this->make_plugin( 'mip-test-capi' );
+		$archived  = $this->archived( 'mip-test-capa' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$refused = array(
+			'archive'   => array( $installed, 'Sorry, you are not allowed to archive plugins.' ),
+			'unarchive' => array( $archived, 'Sorry, you are not allowed to unarchive plugins.' ),
+			'update'    => array( $archived, 'Sorry, you are not allowed to update plugins.' ),
+		);
+		foreach ( $refused as $action => list( $file, $message ) ) {
+			$this->assertSame( $message, $this->die_message( fn() => $this->run_action( $action, $file ) ), $action );
+		}
+
+		$this->set_request( array( '_wpnonce' => wp_create_nonce( 'bulk-plugins' ) ) );
+		$this->assertSame(
+			'Sorry, you are not allowed to manage archived plugins.',
+			$this->die_message( fn() => $this->mip->handle_bulk( 'x', 'mothball-inactive-plugins-archive', array( $installed ) ) )
+		);
+
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $installed );
+		$this->assertTrue( $this->mip->store->is_archived( $archived ) );
+		$this->assertFalse( $this->mip->store->is_archived( $installed ) );
+
+		$this->login_admin();
+		$this->assertSame( 'No plugin was given.', $this->die_message( fn() => $this->run_action( 'archive', '' ) ) );
+	}
+
+	/**
+	 * Search on the Plugins screen finds archived plugins by their headers; one with an update is flagged.
+	 *
+	 * @return void
+	 */
+	public function test_plugins_list_search_and_update_flag() {
+		global $s, $status;
+		$found  = $this->archived( 'mip-test-findme' );
+		$hidden = $this->archived( 'mip-test-hidden' );
+		$this->fake_api( array( $found => array( 'new_version' => '1.1' ) ), $calls );
+		$this->mip->updates->check();
+
+		$s      = 'FINDME'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the list table's search global.
+		$status = 'search'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the list table's status global.
+		try {
+			$plugins = $this->mip->plugins_list(
+				array(
+					'all'    => array(),
+					'search' => array(),
+				)
+			);
+		} finally {
+			$s      = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- restore.
+			$status = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- restore.
+		}
+		$this->assertArrayHasKey( $found, $plugins['search'], 'Matched case-insensitively.' );
+		$this->assertArrayNotHasKey( $hidden, $plugins['search'] );
+		$this->assertTrue( $plugins['archived'][ $found ]['update'] );
+		$this->assertArrayNotHasKey( 'update', $plugins['archived'][ $hidden ] );
+	}
+
+	/**
+	 * Dashboard → Updates: when files can't be changed, the reason is shown and no Update now is offered.
+	 *
+	 * @return void
+	 */
+	public function test_updates_screen_section_without_file_changes() {
+		$file = $this->archived( 'mip-test-ucore-ro' );
+		$this->fake_api( array( $file => array( 'new_version' => '1.1' ) ), $calls );
+		$this->mip->updates->check();
+		// Only this plugin's file changes are refused, so the user keeps update_plugins.
+		add_filter( 'file_mod_allowed', fn( $allowed, $context ) => 'mothball_inactive_plugins' === $context ? false : $allowed, 10, 2 );
+
+		ob_start();
+		$this->mip->updates_screen_section();
+		$out = (string) ob_get_clean();
+		$this->assertStringContainsString( 'Archived version: 1.0. New version: 1.1.', $out );
+		$this->assertStringContainsString( 'File changes are disabled on this site (DISALLOW_FILE_MODS)', $out );
+		$this->assertStringContainsString( 'notice-warning', $out );
+		$this->assertStringNotContainsString( 'action=mothball_inactive_plugins_update', $out );
+	}
+
+	/**
+	 * Run one of the single-plugin admin actions with a valid nonce; it ends with a redirect.
+	 *
+	 * @param string $action archive, unarchive or update.
+	 * @param string $file   Plugin basename.
+	 * @return void
+	 */
+	private function run_action( $action, $file ) {
+		$this->set_request(
+			array(
+				'plugin'   => $file,
+				'_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_' . $action . '_' . $file ),
+			)
+		);
+		$this->expect_redirect();
+		try {
+			$this->mip->{'handle_' . $action}();
+			$this->fail( 'Expected a redirect.' );
+		} catch ( Mothball_Inactive_Plugins_Redirect_Exception $e ) {
+			$this->assertStringContainsString( 'plugins.php', $e->getMessage() );
+		} finally {
+			remove_all_filters( 'wp_redirect' );
+		}
+	}
+
+	/**
+	 * The message of the wp_die() a call ends in.
+	 *
+	 * @param callable $call Code expected to die.
+	 * @return string
+	 */
+	private function die_message( $call ) {
+		$message = null;
+		try {
+			$call();
+		} catch ( WPDieException $e ) {
+			$message = $e->getMessage();
+		}
+		$this->assertNotNull( $message, 'Expected wp_die().' );
+		return (string) $message;
+	}
+
+	/**
 	 * The bulk selection left in the request, read as plugin code must read it.
 	 *
+	 * Impure: it reads $_POST, which tests change between calls, so PHPStan must not reuse an earlier result.
+	 *
+	 * @phpstan-impure
 	 * @return string[]
 	 */
 	private function posted_checked() {

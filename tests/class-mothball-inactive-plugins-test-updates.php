@@ -321,4 +321,117 @@ class Mothball_Inactive_Plugins_Test_Updates extends Mothball_Inactive_Plugins_T
 		$this->assertSame( '2.0', $this->mip->store->get_plugins()[ $file ]['data']['Version'] );
 		$this->assertSame( 1000000000, $this->mip->store->archived_time( $file ) );
 	}
+
+	/**
+	 * A failed, refused or unreadable answer from WordPress.org finds no updates.
+	 *
+	 * @return void
+	 */
+	public function test_bad_api_answers_find_nothing() {
+		$file    = $this->archived( 'mip-test-badapi' );
+		$answers = array(
+			new WP_Error( 'http_request_failed', 'No network.' ),
+			array(
+				'headers'  => array(),
+				'body'     => '',
+				'response' => array(
+					'code'    => 500,
+					'message' => 'Error',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			),
+			array(
+				'headers'  => array(),
+				'body'     => 'not JSON',
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			),
+		);
+		foreach ( $answers as $i => $answer ) {
+			add_filter( 'pre_http_request', fn() => $answer );
+			$this->mip->updates->check();
+			remove_all_filters( 'pre_http_request' );
+			$this->assertSame( array(), $this->mip->updates->get_updates(), "Answer $i." );
+			$this->assertNull( $this->mip->updates->get_update( $file ) );
+		}
+	}
+
+	/**
+	 * A failed download stops Update now: the error says the archived copy is unchanged and gives
+	 * the download's reason (core's installer reports it through the skin, not as a WP_Error).
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_download_error() {
+		$file    = $this->archived( 'mip-test-dlfail' );
+		$zip     = $this->archive_dir . '/mip-test-dlfail.zip';
+		$md5     = md5_file( $zip );
+		$package = 'https://downloads.wordpress.org/plugin/mip-test-dlfail.2.0.zip';
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '2.0',
+					'package'     => $package,
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+		add_filter( 'upgrader_pre_download', fn() => new WP_Error( 'mip_test_download', 'Download failed.' ) );
+
+		$result = $this->mip->updates->upgrade( $file );
+
+		$this->assertSame( 'mothball_inactive_plugins_update_failed', is_wp_error( $result ) ? $result->get_error_code() : '' );
+		$this->assertStringContainsString( 'Download failed.', is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( $md5, md5_file( $zip ) );
+		$this->assertDirectoryDoesNotExist( WP_PLUGIN_DIR . '/mip-test-dlfail' );
+	}
+
+	/**
+	 * If the new version installs but can't be archived again (here, it holds a second plugin),
+	 * it is left inactive in the plugins folder, the error says so, and the old zip and the update stay.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_rearchive_failure() {
+		$file    = $this->archived( 'mip-test-rearch' );
+		$zip     = $this->archive_dir . '/mip-test-rearch.zip';
+		$md5     = md5_file( $zip );
+		$package = 'https://downloads.wordpress.org/plugin/mip-test-rearch.2.0.zip';
+		$path    = get_temp_dir() . 'mip-test-rearch-2.0.zip';
+		$new     = new ZipArchive();
+		$new->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+		$new->addEmptyDir( 'mip-test-rearch' );
+		$new->addFromString( 'mip-test-rearch/mip-test-rearch.php', $this->plugin_code( 'mip-test-rearch', '2.0' ) );
+		$new->addFromString( 'mip-test-rearch/mip-test-rearch-b.php', $this->plugin_code( 'mip-test-rearch-b', '2.0' ) );
+		$new->close();
+		$this->created[] = $path;
+		$this->serve_package( $package, $path );
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '2.0',
+					'package'     => $package,
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+
+		$result = $this->mip->updates->upgrade( $file );
+
+		$this->assertSame( 'mothball_inactive_plugins_rearchive_failed', is_wp_error( $result ) ? $result->get_error_code() : '' );
+		$message = is_wp_error( $result ) ? $result->get_error_message() : '';
+		$this->assertStringContainsString( 'left (inactive) in the plugins folder', $message );
+		$this->assertStringContainsString( 'Its folder also holds mip-test-rearch/mip-test-rearch-b.php', $message );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/mip-test-rearch/mip-test-rearch.php' );
+		$this->assertFalse( is_plugin_active( $file ) );
+		$this->assertSame( $md5, md5_file( $zip ) );
+		$this->assertNotNull( $this->mip->updates->get_update( $file ), 'The update is still offered.' );
+	}
 }

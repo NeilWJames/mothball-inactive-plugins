@@ -466,4 +466,95 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 		$this->assertSame( $when, get_site_option( Mothball_Inactive_Plugins_Store::CACHE_OPTION )[ $file ]['archived'] );
 		$this->assertSame( 0, $this->mip->store->archived_time( 'mip-test-none/mip-test-none.php' ) );
 	}
+
+	/**
+	 * Zip names must be valid; in a zip with several plugin files the main one is <slug>/<slug>.php, else the first alphabetically.
+	 *
+	 * @return void
+	 */
+	public function test_read_zip_name_and_main_file() {
+		$bad = $this->mip->store->read_zip( $this->archive_dir . '/x.zip', '../evil' );
+		$this->assertSame( 'mothball_inactive_plugins_bad_zip', is_wp_error( $bad ) ? $bad->get_error_code() : '' );
+
+		$path = $this->zip_with(
+			'mip-test-sort',
+			array(
+				'aaa.php'           => $this->plugin_code( 'mip-test-sort-aaa', '1.0' ),
+				'mip-test-sort.php' => $this->plugin_code( 'mip-test-sort', '2.0' ),
+				'zzz.php'           => "<?php\n// No header.\n",
+			)
+		);
+		$read = $this->mip->store->read_zip( $path );
+		$this->assertSame( 'mip-test-sort/mip-test-sort.php', is_array( $read ) ? $read['file'] : $read->get_error_message() );
+
+		$path = $this->zip_with(
+			'mip-test-sort2',
+			array(
+				'bbb.php' => $this->plugin_code( 'mip-test-sort2-bbb', '1.0' ),
+				'aaa.php' => $this->plugin_code( 'mip-test-sort2-aaa', '1.0' ),
+			)
+		);
+		$read = $this->mip->store->read_zip( $path );
+		$this->assertSame( 'mip-test-sort2/aaa.php', is_array( $read ) ? $read['file'] : $read->get_error_message() );
+	}
+
+	/**
+	 * A plugin that is a symbolic link, or that contains one, is not archived, and nothing moves.
+	 *
+	 * @return void
+	 */
+	public function test_symbolic_links_are_not_archived() {
+		if ( '\\' === DIRECTORY_SEPARATOR ) {
+			$this->markTestSkipped( 'Symbolic links are not tested on Windows.' );
+		}
+		$target = get_temp_dir() . 'mip-test-link-target';
+		$this->remove_path( $target );
+		wp_mkdir_p( $target );
+		$this->created[] = $target;
+		$this->write_file( $target . '/mip-test-link.php', $this->plugin_code( 'mip-test-link', '1.0' ) );
+
+		$link   = WP_PLUGIN_DIR . '/mip-test-link';
+		$inside = WP_PLUGIN_DIR . '/mip-test-inlink/includes/linked';
+		$file   = $this->make_plugin( 'mip-test-inlink' );
+		$this->assertTrue( symlink( $target, $link ) );
+		$this->assertTrue( symlink( $target, $inside ) );
+		try {
+			wp_clean_plugins_cache( false );
+			$this->mip->store->reset();
+
+			$result = $this->mip->store->archive( 'mip-test-link/mip-test-link.php' );
+			$this->assertSame( 'The plugin is a symbolic link, so it is not archived.', is_wp_error( $result ) ? $result->get_error_message() : '' );
+			$this->assertFileExists( $target . '/mip-test-link.php' );
+
+			$result = $this->mip->store->archive( $file );
+			$this->assertSame( 'The plugin contains a symbolic link, so it is not archived.', is_wp_error( $result ) ? $result->get_error_message() : '' );
+			$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
+			$this->assertFileDoesNotExist( $this->archive_dir . '/mip-test-inlink.zip' );
+		} finally {
+			// Remove the links themselves first: a recursive delete would follow them.
+			// wp_delete_file() unlinks, which removes a link, not what it points to.
+			wp_delete_file( $link );
+			wp_delete_file( $inside );
+		}
+	}
+
+	/**
+	 * Build a plugin folder zip with the given top-level files.
+	 *
+	 * @param string                $slug  Plugin folder.
+	 * @param array<string, string> $files File contents keyed by name in the folder.
+	 * @return string Path of the zip (removed in tear down).
+	 */
+	private function zip_with( $slug, $files ) {
+		$path = get_temp_dir() . $slug . '.zip';
+		$zip  = new ZipArchive();
+		$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+		$zip->addEmptyDir( $slug );
+		foreach ( $files as $name => $content ) {
+			$zip->addFromString( $slug . '/' . $name, $content );
+		}
+		$zip->close();
+		$this->created[] = $path;
+		return $path;
+	}
 }

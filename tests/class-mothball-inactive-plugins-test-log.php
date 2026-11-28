@@ -171,6 +171,46 @@ class Mothball_Inactive_Plugins_Test_Log extends Mothball_Inactive_Plugins_TestC
 	}
 
 	/**
+	 * Download the log: a dated .csv file name, and the log's CSV after a UTF-8 byte-order mark.
+	 *
+	 * @return void
+	 */
+	public function test_log_csv_file() {
+		$this->mip->log->add( 'archive', 'mip-test-dl/mip-test-dl.php', 'Downloaded', '1.0' );
+		$this->set_request( array( '_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_log_csv' ) ) );
+
+		$file = $this->mip->log_csv_file();
+		$this->assertSame( 'mothball-inactive-plugins-log-' . gmdate( 'Y-m-d' ) . '.csv', $file['name'] );
+		$this->assertStringStartsWith( "\xEF\xBB\xBF\"Date (UTC)\"", $file['content'] );
+		$this->assertSame( "\xEF\xBB\xBF" . $this->mip->log->csv(), $file['content'] );
+		$this->assertStringContainsString( '"Downloaded"', $file['content'] );
+	}
+
+	/**
+	 * A bad nonce stops the download.
+	 *
+	 * @return void
+	 */
+	public function test_log_csv_bad_nonce() {
+		$this->set_request( array( '_wpnonce' => 'bad' ) );
+		$this->expectException( WPDieException::class );
+		$this->mip->log_csv_file();
+	}
+
+	/**
+	 * Users who cannot activate plugins cannot download the log, even with a valid nonce.
+	 *
+	 * @return void
+	 */
+	public function test_log_csv_needs_capability() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->set_request( array( '_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_log_csv' ) ) );
+		$this->expectException( WPDieException::class );
+		$this->expectExceptionMessage( 'Sorry, you are not allowed to see the archive log.' );
+		$this->mip->log_csv_file();
+	}
+
+	/**
 	 * Clear with "Delete all entries" empties the log after checking its nonce, and goes back to the log screen.
 	 *
 	 * @return void
@@ -318,6 +358,46 @@ class Mothball_Inactive_Plugins_Test_Log extends Mothball_Inactive_Plugins_TestC
 		$inline = implode( '', (array) wp_styles()->get_data( 'common', 'after' ) );
 		$this->assertStringContainsString( '.mothball-inactive-plugins-clear input[type=radio]{margin:0}', $inline );
 		$this->assertStringContainsString( 'align-items:center', $inline );
+	}
+
+	/**
+	 * Entries made without a user (cron, WP-CLI) show "WordPress".
+	 *
+	 * @return void
+	 */
+	public function test_user_name_without_user() {
+		$this->assertSame( 'WordPress', Mothball_Inactive_Plugins_Log::user_name( 0 ) );
+	}
+
+	/**
+	 * Users who cannot activate plugins cannot see or clear the log, even with a valid nonce.
+	 *
+	 * @return void
+	 */
+	public function test_log_screen_and_clear_need_capability() {
+		$this->mip->log->add( 'archive', 'mip-test-cap/mip-test-cap.php', 'Test', '1.0' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		try {
+			$this->mip->render_log();
+			$this->fail( 'Expected wp_die().' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( 'Sorry, you are not allowed to see the archive log.', $e->getMessage() );
+		}
+
+		$args     = array(
+			'_wpnonce'                        => wp_create_nonce( 'mothball_inactive_plugins_log_clear' ),
+			'mothball_inactive_plugins_clear' => 'all',
+		);
+		$_POST    = $args;
+		$_REQUEST = $args;
+		try {
+			$this->mip->handle_log_clear();
+			$this->fail( 'Expected wp_die().' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( 'Sorry, you are not allowed to clear the archive log.', $e->getMessage() );
+		}
+		$this->assertCount( 1, $this->mip->log->get_entries() );
 	}
 
 	/**

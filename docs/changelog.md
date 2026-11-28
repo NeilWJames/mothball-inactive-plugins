@@ -6,7 +6,7 @@
 
 * Initial release.
 
-## Pre-release
+#### Pre-release
 
 * NEW: Archive inactive plugins (compress into a zip and move to an archive folder in `wp-content`, one zip per plugin), and unarchive them (uncompress and move back into the plugins folder, inactive). Everything happens on the server; nothing is downloaded or uploaded. Unarchive uses WordPress's own plugin installer (a single-file plugin comes back in a folder of its own). A plugin is only removed once its zip is complete and checked; unarchive never overwrites.
 * NEW: Plugins screen: archived plugins in their own Archived view and in All (and search), marked Archived, with Unarchive as their only action and no auto-update toggle. Archive action for inactive plugins (on multisite, inactive on every site).
