@@ -1,6 +1,7 @@
 # Mothball Inactive Plugins
 
 [![CI](https://github.com/NeilWJames/mothball-inactive-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/NeilWJames/mothball-inactive-plugins/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/NeilWJames/mothball-inactive-plugins/branch/main/graph/badge.svg)](https://codecov.io/gh/NeilWJames/mothball-inactive-plugins)
 
 A WordPress plugin that keeps inactive plugins out of the plugins folder by archiving them as zip files, puts them back when they are needed, and keeps them updated meanwhile.
 

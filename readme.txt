@@ -85,7 +85,7 @@ It can be archived like any other. When it is unarchived, WordPress's installer 
 
 = Why is a plugin marked Non-archivable? =
 
-Its folder also holds another plugin (WordPress allows several plugin files in one folder). Archiving zips and removes the whole folder, which would remove the other plugin too, so such a folder is never archived. Hover over the label to see which other plugins share the folder. To archive them, give each plugin a folder of its own first.
+Its folder also holds another plugin (WordPress allows several plugin files in one folder). Archiving zips and removes the whole folder, which would remove the other plugin too, so such a folder is never archived. The plugin's details line on the Plugins screen says which other plugins share the folder. To archive them, give each plugin a folder of its own first.
 
 = Can an archived plugin be activated or deleted? =
 

@@ -45,7 +45,7 @@ WordPress treats every PHP file with a `Plugin Name:` header at the top of a plu
 
 Archiving works on a whole folder: it is zipped and then removed from the plugins folder. For a shared folder that would remove the other plugins as well, disabling any that are active and, even if they are all inactive, hiding them while archived (an archived zip is listed as one plugin). So Mothball Inactive Plugins doesn't archive such a folder:
 
-- each inactive plugin in it is marked **Non-archivable** on the Plugins screen instead of having an **Archive** action. Hovering over the label (or a screen reader) gives the reason and names the other plugins in the folder. An active one shows neither, as for any active plugin;
+- each inactive plugin in it is marked **Non-archivable** on the Plugins screen instead of having an **Archive** action. The plugin's details line (with its version and author) gives the reason and names the other plugins in the folder. An active one shows neither, as for any active plugin;
 - bulk **Archive** skips them, with the same reason in the notice and the archive log.
 
 To archive such plugins, move each into a folder of its own first (deactivate it, then move its file and anything it needs), or archive none of them.

@@ -314,7 +314,7 @@ class Mothball_Inactive_Plugins_Test_Log extends Mothball_Inactive_Plugins_TestC
 		$this->assertStringContainsString( '<nav class="tablenav-pages" aria-label="Archive log pages">', $out );
 		$this->assertStringContainsString( 'action=mothball_inactive_plugins_log_csv', $out );
 		$this->assertStringContainsString( 'mothball_inactive_plugins_log_clear', $out );
-		$this->assertMatchesRegularExpression( '/<div class="mothball-inactive-plugins-clear"><input type="submit" class="button" value="Clear the log" \/> <fieldset><legend class="screen-reader-text">[^<]+<\/legend><label><input type="radio" name="mothball_inactive_plugins_clear" value="all" required \/>/', $out, 'The choices follow the button, grouped with a legend, and one is required.' );
+		$this->assertMatchesRegularExpression( '/<div class="mothball-inactive-plugins-clear"><fieldset><legend class="screen-reader-text">[^<]+<\/legend><label><input type="radio" name="mothball_inactive_plugins_clear" value="all" required \/>.*<\/fieldset> <input type="submit" class="button" value="Clear the log" \/><\/div>/s', $out, 'The choices come before the button, grouped with a legend, and one is required.' );
 		$this->assertStringContainsString( 'value="keep" required />', $out );
 		$this->assertStringNotContainsString( 'checked', $out, 'Neither choice is preselected.' );
 

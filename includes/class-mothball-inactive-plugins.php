@@ -276,16 +276,23 @@ class Mothball_Inactive_Plugins {
 				esc_attr( sprintf( _x( 'Archive %s', 'plugin', 'mothball-inactive-plugins' ), $plugin_data['Name'] ) ),
 				esc_html__( 'Archive', 'mothball-inactive-plugins' )
 			);
-		} elseif ( is_wp_error( $check ) && 'mothball_inactive_plugins_shared' === $check->get_error_code() ) {
-			// Its folder holds another plugin: say so, as plain text rather than a link, with the reason.
-			$actions['mothball-inactive-plugins-non-archivable'] = sprintf(
-				'<span class="mothball-inactive-plugins-non-archivable" title="%1$s">%2$s</span><span class="screen-reader-text"> %3$s</span>',
-				esc_attr( $check->get_error_message() ),
-				esc_html__( 'Non-archivable', 'mothball-inactive-plugins' ),
-				esc_html( $check->get_error_message() )
-			);
+		} elseif ( $this->is_shared_folder( $check ) ) {
+			// Its folder holds another plugin: say so, as plain text rather than a link.
+			// The reason is shown in the row's details line (see row_meta()), where everyone can read it.
+			$actions['mothball-inactive-plugins-non-archivable'] = '<span class="mothball-inactive-plugins-non-archivable">' . esc_html__( 'Non-archivable', 'mothball-inactive-plugins' ) . '</span>';
 		}
 		return $actions;
+	}
+
+	/**
+	 * Whether an archive_check() result means the plugin's folder holds another plugin.
+	 *
+	 * @param bool|WP_Error $check archive_check() result.
+	 * @phpstan-assert-if-true WP_Error $check
+	 * @return bool
+	 */
+	private function is_shared_folder( $check ) {
+		return is_wp_error( $check ) && 'mothball_inactive_plugins_shared' === $check->get_error_code();
 	}
 
 	/**
@@ -331,6 +338,22 @@ class Mothball_Inactive_Plugins {
 				);
 			}
 			array_unshift( $meta, '<strong>' . esc_html_x( 'Archived', 'plugin state', 'mothball-inactive-plugins' ) . '</strong>' );
+			return $meta;
+		}
+
+		// A plugin marked Non-archivable (see action_links()): give the reason as visible text,
+		// so it can be read without a mouse, by keyboard, touch and screen-reader users alike.
+		if ( $this->is_managed_here() ) {
+			$check = $this->archive_check( $plugin_file, (string) $status );
+			if ( $this->is_shared_folder( $check ) ) {
+				$meta[] = '<span class="mothball-inactive-plugins-non-archivable-reason">' . esc_html(
+					sprintf(
+						/* translators: %s: Why the plugin cannot be archived. */
+						__( 'Non-archivable: %s', 'mothball-inactive-plugins' ),
+						$check->get_error_message()
+					)
+				) . '</span>';
+			}
 		}
 		return $meta;
 	}
@@ -435,11 +458,12 @@ class Mothball_Inactive_Plugins {
 			);
 		}
 
-		echo '<table class="widefat updates-table" id="mothball-inactive-plugins-updates"><tbody>';
+		// A caption, and the plugin name as each row's header, so screen readers say what each cell is.
+		echo '<table class="widefat updates-table" id="mothball-inactive-plugins-updates"><caption class="screen-reader-text">' . esc_html__( 'Archived plugins with updates', 'mothball-inactive-plugins' ) . '</caption><tbody>';
 		foreach ( $updates as $file => $update ) {
 			$data = (array) ( $archived[ $file ]['data'] ?? array() );
 			$name = wp_strip_all_tags( (string) ( $data['Name'] ?? $file ) );
-			echo '<tr><td class="plugin-title"><p><strong>' . esc_html( $name ) . '</strong><br />';
+			echo '<tr><th scope="row" class="plugin-title"><p><strong>' . esc_html( $name ) . '</strong><br />';
 			echo esc_html(
 				sprintf(
 					/* translators: 1: Archived version number, 2: New version number. */
@@ -448,7 +472,7 @@ class Mothball_Inactive_Plugins {
 					(string) $update->new_version
 				)
 			);
-			echo '</p></td><td>';
+			echo '</p></th><td>';
 			if ( ! is_wp_error( $can_write ) ) {
 				printf(
 					'<a class="button" href="%1$s" aria-label="%2$s">%3$s</a>',
@@ -941,7 +965,8 @@ class Mothball_Inactive_Plugins {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="mothball_inactive_plugins_log_clear" />';
 			wp_nonce_field( 'mothball_inactive_plugins_log_clear' );
 			// Clearing can't be undone: one of the choices must be picked (the browser insists, and handle_log_clear() checks).
-			echo '<div class="mothball-inactive-plugins-clear"><input type="submit" class="button" value="' . esc_attr__( 'Clear the log', 'mothball-inactive-plugins' ) . '" /> ';
+			// The choices come before the button, so keyboard and screen-reader users meet them first.
+			echo '<div class="mothball-inactive-plugins-clear">';
 			echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'How much of the log to clear', 'mothball-inactive-plugins' ) . '</legend>';
 			echo '<label><input type="radio" name="mothball_inactive_plugins_clear" value="all" required /> ' . esc_html__( 'Delete all entries', 'mothball-inactive-plugins' ) . '</label> ';
 			echo '<label><input type="radio" name="mothball_inactive_plugins_clear" value="keep" required /> ' . esc_html(
@@ -950,7 +975,8 @@ class Mothball_Inactive_Plugins {
 					__( 'Keep the latest %d entries', 'mothball-inactive-plugins' ),
 					Mothball_Inactive_Plugins_Log::KEEP
 				)
-			) . '</label></fieldset></div></form>';
+			) . '</label></fieldset> ';
+			echo '<input type="submit" class="button" value="' . esc_attr__( 'Clear the log', 'mothball-inactive-plugins' ) . '" /></div></form>';
 		}
 		echo '</div>';
 	}

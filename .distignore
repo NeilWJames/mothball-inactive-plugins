@@ -25,3 +25,4 @@ phpstan.neon.dist
 phpstan-tests.neon.dist
 phpunit9.xml
 README.md
+/Claude outputs

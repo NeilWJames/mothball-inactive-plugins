@@ -9,3 +9,4 @@ package-lock.json
 vendor
 artifacts/
 .phpunit.result.cache
+Claude outputs/

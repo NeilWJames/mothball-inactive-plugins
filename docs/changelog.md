@@ -22,5 +22,6 @@
 * NEW: Mothball Inactive Plugins cannot be deleted while plugins are archived (`uninstall.php` refuses, so core keeps its files); the Plugins screen shows why. Unarchive them first.
 * FIX: A folder holding more than one plugin is never archived, since archiving removes the whole folder and would take the other plugins with it (WordPress.org review 2). Their inactive plugins are marked Non-archivable on the Plugins screen, with the reason.
 * FIX: Dashboard → Updates lists archived plugins with updates in an Archived plugins section, with Update now. They were counted in the Updates totals but not listed there, so the screen showed nothing to update.
+* FIX: Accessibility: the reason a plugin is Non-archivable is shown as text in its row (it was only a tooltip, out of reach of keyboard and touch users); the Archived plugins table on Dashboard → Updates has a caption and row headers; on the archive log, Clear's choices come before its button.
 * DEV: Filters `mothball_inactive_plugins_folder`, `mothball_inactive_plugins_updates`; actions `mothball_inactive_plugins_archived`, `mothball_inactive_plugins_unarchived`, `mothball_inactive_plugins_found`, `mothball_inactive_plugins_missing`.
 * DEV: PHPUnit tests (single site and multisite), phpcs, PHPStan (level 8; tests level 6), GitHub workflows (CI, Generate POT file).

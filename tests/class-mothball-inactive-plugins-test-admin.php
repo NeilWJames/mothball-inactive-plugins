@@ -134,10 +134,12 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 		$this->assertArrayHasKey( 'mothball-inactive-plugins-non-archivable', $actions );
 		$this->assertArrayHasKey( 'activate', $actions );
 		$label = $actions['mothball-inactive-plugins-non-archivable'];
-		$this->assertStringContainsString( 'Non-archivable', $label );
-		$this->assertStringContainsString( $other, $label, 'The reason names the other plugin.' );
-		$this->assertStringContainsString( 'screen-reader-text', $label );
-		$this->assertStringNotContainsString( '<a ', $label, 'Not a link: there is nothing to select.' );
+		$this->assertSame( '<span class="mothball-inactive-plugins-non-archivable">Non-archivable</span>', $label, 'Plain text, not a link, and no tooltip: there is nothing to select.' );
+
+		// The reason is visible in the row's details line, naming the other plugin.
+		$meta = $this->mip->row_meta( array( 'Version 1.0' ), $file, array(), 'all' );
+		$this->assertSame( 'Version 1.0', $meta[0] );
+		$this->assertStringContainsString( 'Non-archivable: Its folder also holds ' . $other . '.', $meta[1] );
 
 		// Active: neither Archive nor the label (deactivating comes first, as for any plugin).
 		update_option( 'active_plugins', array( $file ) );
@@ -145,6 +147,14 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 		update_option( 'active_plugins', array() );
 		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-archive', $actions );
 		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-non-archivable', $actions );
+		update_option( 'active_plugins', array( $file ) );
+		$meta = $this->mip->row_meta( array( 'Version 1.0' ), $file, array(), 'all' );
+		update_option( 'active_plugins', array() );
+		$this->assertSame( array( 'Version 1.0' ), $meta, 'No reason for an active plugin either.' );
+
+		// An ordinary plugin's details line is left alone.
+		$single = $this->make_plugin( 'mip-test-alone' );
+		$this->assertSame( array( 'Version 1.0' ), $this->mip->row_meta( array( 'Version 1.0' ), $single, array(), 'all' ) );
 	}
 
 	/**
@@ -458,6 +468,8 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 		$this->mip->updates_screen_section();
 		$out = (string) ob_get_clean();
 		$this->assertStringContainsString( '<h2>Archived plugins</h2>', $out );
+		$this->assertStringContainsString( '<caption class="screen-reader-text">Archived plugins with updates</caption>', $out );
+		$this->assertStringContainsString( '<th scope="row" class="plugin-title">', $out, 'The plugin name is the row header.' );
 		$this->assertStringContainsString( 'Test mip-test-ucore', $out );
 		$this->assertStringContainsString( 'Archived version: 1.0. New version: 1.1.', $out );
 		$this->assertStringContainsString( 'action=mothball_inactive_plugins_update', $out );
