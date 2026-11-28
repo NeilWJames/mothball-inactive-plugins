@@ -1,4 +1,4 @@
-name: CI code-archive
+name: CI mothball-inactive-plugins
 
 on:
   push:
@@ -13,6 +13,8 @@ on:
     paths-ignore:
       - 'languages/**'
   workflow_dispatch:
+  # Run by the Release workflow before it builds a release.
+  workflow_call:
 
 # Every job only reads the repository (Codecov uses its own token secret).
 permissions:
@@ -25,18 +27,22 @@ jobs:
       fail-fast: true
       matrix:
         operating-system: [ubuntu-latest]
-        php-versions: ['8.2', '8.3', '8.4']
+        php-versions: ['8.2', '8.3', '8.5']
         wp-version: [latest]
         wp-multisite: [0]
+        coverage: [ false ]
         include:
           # Oldest supported WordPress.
           - php-versions: '8.2'
             wp-version: '6.5'
             wp-multisite: 0
+            coverage: false
             operating-system: 'ubuntu-latest'
+          # Coverage for Codecov from one single-site run.
           - php-versions: '8.4'
             wp-version: 'latest'
             wp-multisite: 1
+            coverage: true
             operating-system: 'ubuntu-latest'
     name: PHP ${{ matrix.php-versions }} Test WP ${{ matrix.wp-version }} MS ${{ matrix.wp-multisite }}
     steps:
@@ -53,7 +59,9 @@ jobs:
       with:
         php-version: ${{ matrix.php-versions }}
         extensions: mysqli, zip
-        coverage: xdebug
+        coverage: ${{ matrix.coverage && 'pcov' || 'none' }}
+        # PCOV only records files under pcov.directory. Point it at the whole plugin.
+        ini-values: ${{ matrix.coverage && format('pcov.directory={0}', github.workspace) || '' }}
         tools: phpunit:9.6
       env:
         COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,10 +74,19 @@ jobs:
       env:
         WP_MULTISITE: ${{ matrix.wp-multisite }}
 
-    - name: phpunit tests
+    - name: phpunit
+      if: ${{ ! matrix.coverage }}
       run: |
         echo "define('WP_TESTS_PHPUNIT_POLYFILLS_PATH', '${{ github.workspace }}/vendor/yoast/phpunit-polyfills');" >> /tmp/wordpress-tests-lib/wp-tests-config.php
         phpunit --config=phpunit9.xml
+      env:
+        WP_MULTISITE: ${{ matrix.wp-multisite }}
+
+    - name: phpunit with coverage
+      if: ${{ matrix.coverage }}
+      run: |
+        echo "define('WP_TESTS_PHPUNIT_POLYFILLS_PATH', '${{ github.workspace }}/vendor/yoast/phpunit-polyfills');" >> /tmp/wordpress-tests-lib/wp-tests-config.php
+        phpunit --config=phpunit9.xml --coverage-clover coverage.xml
       env:
         WP_MULTISITE: ${{ matrix.wp-multisite }}
 
@@ -80,8 +97,8 @@ jobs:
         files: coverage.xml
         directory: ${{ github.workspace }}
         verbose: true
-        # One flag per upload (Codecov rejects several): one per matrix combination.
-        flags: php${{ matrix.php-versions }}-wp${{ matrix.wp-version }}-ms${{ matrix.wp-multisite }}
+        flags: php
+        fail_ci_if_error: false
 
   phpcs:
     runs-on: ubuntu-latest
@@ -100,3 +117,22 @@ jobs:
 
       - name: phpcs
         run: bash script/cibuild-phpcs
+
+  phpstan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress
+
+      - name: PHPStan
+        run: composer phpstan

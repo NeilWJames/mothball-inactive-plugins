@@ -5,37 +5,56 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to release (e.g. 1.2.3)'
+        description: 'Version to release (e.g. 0.2 or 1.2.3)'
         required: true
         type: string
   push:
     tags:
-      - '*.*.*'          # optional: keep tag-push releases too
+      - '[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # The full CI (tests, phpcs, PHPStan) must pass before anything is released.
+  tests:
+    # workflow_dispatch can be started from any branch: release only from main.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
   release:
+    needs: tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       SLUG: ${{ github.event.repository.name }}
       VERSION: ${{ inputs.version || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Validate version
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $VERSION"; exit 1; }
-          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null \
-             && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Tag $VERSION already exists"; exit 1
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::Bad version: $VERSION (expected 1.2 or 1.2.3)"; exit 1; }
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
+             && git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
+            echo "::error::Tag $VERSION already exists"; exit 1
           fi
 
-      - name: Check tag matches plugin version
+      - name: Check every version number matches
         run: |
-          HEADER=$(grep -m1 -i '^[ *]*Version:' "$SLUG.php" | awk '{print $NF}')
-          [ "$HEADER" = "$VERSION" ] || { echo "Input $VERSION ≠ header $HEADER"; exit 1; }
+          fail=0
+          check() {
+            if [ "$2" = "$VERSION" ]; then echo "$1: $2"; else echo "::error::$1 is '$2', not $VERSION"; fail=1; fi
+          }
+          check "Version: header in $SLUG.php" "$(grep -m1 -i '^[ *]*Version:' "$SLUG.php" | awk '{print $NF}')"
+          check "_VERSION constant in $SLUG.php" "$(grep -m1 -oP "define\(\s*'[A-Z_]+_VERSION',\s*'\K[^']+" "$SLUG.php")"
+          check "Stable tag: in readme.txt" "$(grep -m1 -i '^Stable tag:' readme.txt | awk '{print $NF}')"
+          exit $fail
 
       - name: Build distribution folder
         run: |
@@ -46,6 +65,8 @@ jobs:
         run: |
           cd dist
           zip -r "$SLUG-$VERSION.zip" "$SLUG"
+          # What is shipped, for the run log.
+          unzip -l "$SLUG-$VERSION.zip"
 
       - name: Create GitHub release (and tag)
         env:
