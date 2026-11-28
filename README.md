@@ -14,7 +14,7 @@ Every plugin in `wp-content/plugins` is code a web request can reach, active or 
 
 Mothball Inactive Plugins runs entirely on the web server, and does just two file operations:
 
-- **Archive** = compress and move: the plugin's folder is compressed into a zip, moved into the archive folder (`wp-content/plugins-archive-<random>`), and removed from `wp-content/plugins`.
+- **Archive** = compress and move: the plugin's folder is compressed into a zip, moved into the archive folder (`wp-content/mothball-archive-<random>`), and removed from `wp-content/plugins`.
 - **Unarchive** = uncompress and move: the zip is uncompressed, the plugin moved back into `wp-content/plugins` (inactive), and the zip removed.
 
 Nothing is downloaded to or uploaded from your browser, and archived zips never leave the server. The only network use is checking WordPress.org for updates to archived plugins, and downloading an update when you choose **Update now**, as WordPress does for installed plugins.

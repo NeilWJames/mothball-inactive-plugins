@@ -92,6 +92,7 @@ class Mothball_Inactive_Plugins {
 		add_filter( 'handle_bulk_actions-plugins-network', array( $this, 'handle_bulk' ), 10, 3 );
 		add_action( 'admin_notices', array( $this, 'notices' ) );
 		add_action( 'network_admin_notices', array( $this, 'notices' ) );
+		add_action( 'core_upgrade_preamble', array( $this, 'updates_screen_section' ) );
 	}
 
 	/**
@@ -238,7 +239,8 @@ class Mothball_Inactive_Plugins {
 	}
 
 	/**
-	 * Row actions: Unarchive only for archived plugins; Archive added for inactive ones.
+	 * Row actions: Unarchive only for archived plugins; Archive added for inactive ones
+	 * (or a plain Non-archivable label when the plugin's folder holds another plugin).
 	 *
 	 * @param string[]             $actions     Action links.
 	 * @param string               $plugin_file Plugin basename.
@@ -265,7 +267,8 @@ class Mothball_Inactive_Plugins {
 			return $actions;
 		}
 
-		if ( $this->can_archive( $plugin_file, $context ) ) {
+		$check = $this->archive_check( $plugin_file, $context );
+		if ( true === $check ) {
 			$actions['mothball-inactive-plugins-archive'] = sprintf(
 				'<a href="%1$s" aria-label="%2$s">%3$s</a>',
 				esc_url( $this->action_url( 'archive', $plugin_file ) ),
@@ -273,25 +276,33 @@ class Mothball_Inactive_Plugins {
 				esc_attr( sprintf( _x( 'Archive %s', 'plugin', 'mothball-inactive-plugins' ), $plugin_data['Name'] ) ),
 				esc_html__( 'Archive', 'mothball-inactive-plugins' )
 			);
+		} elseif ( is_wp_error( $check ) && 'mothball_inactive_plugins_shared' === $check->get_error_code() ) {
+			// Its folder holds another plugin: say so, as plain text rather than a link, with the reason.
+			$actions['mothball-inactive-plugins-non-archivable'] = sprintf(
+				'<span class="mothball-inactive-plugins-non-archivable" title="%1$s">%2$s</span><span class="screen-reader-text"> %3$s</span>',
+				esc_attr( $check->get_error_message() ),
+				esc_html__( 'Non-archivable', 'mothball-inactive-plugins' ),
+				esc_html( $check->get_error_message() )
+			);
 		}
 		return $actions;
 	}
 
 	/**
-	 * Whether to offer Archive for a plugin row.
+	 * Whether a plugin row can offer Archive.
 	 *
 	 * @param string $plugin_file Plugin basename.
 	 * @param string $context     List-table status.
-	 * @return bool
+	 * @return bool|WP_Error True: offer Archive. False: not for this user, row or site. WP_Error: why the plugin itself can't be archived.
 	 */
-	private function can_archive( $plugin_file, $context ) {
+	private function archive_check( $plugin_file, $context ) {
 		if ( in_array( $context, array( 'mustuse', 'dropins' ), true ) || ! current_user_can( 'install_plugins' ) || ! current_user_can( 'delete_plugins' ) ) {
 			return false;
 		}
 		if ( is_wp_error( $this->store->can_write() ) ) {
 			return false;
 		}
-		return true === $this->store->check_archivable( $plugin_file );
+		return $this->store->check_archivable( $plugin_file );
 	}
 
 	/**
@@ -389,6 +400,72 @@ class Mothball_Inactive_Plugins {
 					),
 				)
 			)
+		);
+	}
+
+	/**
+	 * Dashboard → Updates: list archived plugins with updates, below core's own lists.
+	 *
+	 * The Updates counts include archived plugins (see Mothball_Inactive_Plugins_Updates::update_data()),
+	 * but core's Plugins list on this screen only shows plugins in the plugins folder,
+	 * so without this the count would point at nothing to update.
+	 *
+	 * @return void
+	 */
+	public function updates_screen_section() {
+		if ( ! $this->is_managed_here() || ! current_user_can( 'update_plugins' ) ) {
+			return;
+		}
+		$updates = $this->updates->get_updates();
+		if ( ! $updates ) {
+			return;
+		}
+		$archived  = $this->store->get_plugins();
+		$can_write = $this->store->can_write();
+
+		echo '<h2>' . esc_html__( 'Archived plugins', 'mothball-inactive-plugins' ) . '</h2>';
+		echo '<p>' . esc_html__( 'These archived plugins have new versions available. They are not in the Plugins list above because they are kept in the archive, not in the plugins folder. Update now installs the new version from WordPress.org and archives it again; it is never activated.', 'mothball-inactive-plugins' ) . '</p>';
+		if ( is_wp_error( $can_write ) ) {
+			wp_admin_notice(
+				esc_html( $can_write->get_error_message() ),
+				array(
+					'type'               => 'warning',
+					'additional_classes' => array( 'inline' ),
+				)
+			);
+		}
+
+		echo '<table class="widefat updates-table" id="mothball-inactive-plugins-updates"><tbody>';
+		foreach ( $updates as $file => $update ) {
+			$data = (array) ( $archived[ $file ]['data'] ?? array() );
+			$name = wp_strip_all_tags( (string) ( $data['Name'] ?? $file ) );
+			echo '<tr><td class="plugin-title"><p><strong>' . esc_html( $name ) . '</strong><br />';
+			echo esc_html(
+				sprintf(
+					/* translators: 1: Archived version number, 2: New version number. */
+					__( 'Archived version: %1$s. New version: %2$s.', 'mothball-inactive-plugins' ),
+					(string) ( $data['Version'] ?? '' ),
+					(string) $update->new_version
+				)
+			);
+			echo '</p></td><td>';
+			if ( ! is_wp_error( $can_write ) ) {
+				printf(
+					'<a class="button" href="%1$s" aria-label="%2$s">%3$s</a>',
+					esc_url( $this->action_url( 'update', $file ) ),
+					/* translators: %s: Plugin name. */
+					esc_attr( sprintf( _x( 'Update %s now', 'plugin', 'mothball-inactive-plugins' ), $name ) ),
+					esc_html__( 'Update now', 'mothball-inactive-plugins' )
+				);
+			}
+			echo '</td></tr>';
+		}
+		echo '</tbody></table>';
+
+		printf(
+			'<p><a href="%1$s">%2$s</a></p>',
+			esc_url( add_query_arg( 'plugin_status', self::STATUS, self_admin_url( 'plugins.php' ) ) ),
+			esc_html__( 'View archived plugins', 'mothball-inactive-plugins' )
 		);
 	}
 
@@ -661,13 +738,16 @@ class Mothball_Inactive_Plugins {
 	}
 
 	/**
-	 * Show queued notices on the Plugins screen, and why archiving is unavailable if it is.
+	 * Show queued notices on the Plugins and Updates screens, and on the Plugins screen why archiving is unavailable if it is.
+	 *
+	 * Update now can be used from Dashboard → Updates (see updates_screen_section()),
+	 * which is where it returns to, so its result is shown there too.
 	 *
 	 * @return void
 	 */
 	public function notices() {
 		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->id, array( 'plugins', 'plugins-network' ), true ) || ! $this->is_managed_here() ) {
+		if ( ! $screen || ! in_array( $screen->id, array( 'plugins', 'plugins-network', 'update-core', 'update-core-network' ), true ) || ! $this->is_managed_here() ) {
 			return;
 		}
 
@@ -686,6 +766,9 @@ class Mothball_Inactive_Plugins {
 			}
 		}
 
+		if ( ! in_array( $screen->id, array( 'plugins', 'plugins-network' ), true ) ) {
+			return;
+		}
 		$can = $this->store->can_write();
 		// activate_plugins, not install_plugins: core removes install_plugins when file changes are disabled.
 		if ( is_wp_error( $can ) && current_user_can( 'activate_plugins' ) ) {

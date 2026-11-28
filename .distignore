@@ -21,5 +21,7 @@ composer.lock
 coverage.xml
 junit.xml
 phpcs.ruleset.xml
+phpstan.neon.dist
+phpstan-tests.neon.dist
 phpunit9.xml
 README.md

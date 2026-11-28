@@ -2,7 +2,7 @@
 
 ## What it does
 
-Mothball Inactive Plugins moves inactive plugins out of `wp-content/plugins` into an archive folder in `wp-content`, as one zip file per plugin. The folder is named `plugins-archive-` and 12 random letters and digits, chosen when it is first needed, so the address of a zip cannot be guessed. It does just two things:
+Mothball Inactive Plugins moves inactive plugins out of `wp-content/plugins` into an archive folder in `wp-content`, as one zip file per plugin. The folder is named `mothball-archive-` and 12 random letters and digits, chosen when it is first needed, so the address of a zip cannot be guessed. It does just two things:
 
 - **Archive** = compress and move. The plugin's folder (or single file) is compressed into a zip in the archive folder, the zip is checked, and only then is the plugin removed from `wp-content/plugins`.
 - **Unarchive** = uncompress and move. The zip is uncompressed by WordPress's own plugin installer, the plugin moved back into `wp-content/plugins` (inactive), and only then is the zip removed.
@@ -22,6 +22,7 @@ An archived plugin is treated as installed and inactive; only where (and how) it
 - **Archived** view: just the archived plugins.
 - **All** (and search results): installed and archived plugins together. Archived rows are marked **Archived** and have no auto-update toggle.
 - Inactive plugins have an **Archive** action. Active plugins (on multisite: active on the network or on any site), Must-Use plugins, drop-ins, Mothball Inactive Plugins itself and plugins that are symbolic links are not offered it.
+- An inactive plugin whose folder also holds another plugin is marked **Non-archivable** instead (plain text, not a link). See [Plugins sharing a folder](#plugins-sharing-a-folder).
 - An archived plugin's only action is **Unarchive**: it is put back in the plugins folder, inactive, by WordPress's own plugin installer (as if its zip had been uploaded on **Plugins → Add New**). Activate or delete it from there as usual. A single-file plugin (such as `hello.php`) comes back in a folder of its own (`hello/hello.php`), as WordPress's installer always does with a single file; it works the same, but settings WordPress keeps by the plugin's file name, such as whether it auto-updates, don't carry over.
 - Bulk actions **Archive** and **Unarchive**. In the Archived view, Unarchive is the only bulk action. WordPress's own bulk actions (Activate, Delete, ...) skip archived plugins.
 - Archived rows show when the plugin was archived and how long ago ("Archived on 12 March 2026 (3 months ago)"). Updating an archived plugin keeps the date it was first archived; a zip copied into the archive folder by hand is dated by its file time.
@@ -36,6 +37,18 @@ On multisite all of this is in **Network Admin → Plugins**; sub-site Plugins s
 - Zips copied into, or removed from, the archive folder by hand are picked up. A zip holding files outside its plugin folder, or no plugin, is ignored.
 - Mothball Inactive Plugins never deletes a plugin without archiving it first. Its files in the plugins folder are only removed once the zip is checked.
 - Nothing is archived unless the archive folder's `index.php`, `.htaccess` and `web.config` are in place (they are written when missing). Unarchiving is still possible without them.
+- A folder holding more than one plugin is never archived (see below), so archiving one plugin can never remove another.
+
+### Plugins sharing a folder
+
+WordPress treats every PHP file with a `Plugin Name:` header at the top of a plugin's folder as a plugin, so one folder can hold several, for example `my-tools/export.php` and `my-tools/import.php`, each listed on the Plugins screen and activated separately.
+
+Archiving works on a whole folder: it is zipped and then removed from the plugins folder. For a shared folder that would remove the other plugins as well, disabling any that are active and, even if they are all inactive, hiding them while archived (an archived zip is listed as one plugin). So Mothball Inactive Plugins doesn't archive such a folder:
+
+- each inactive plugin in it is marked **Non-archivable** on the Plugins screen instead of having an **Archive** action. Hovering over the label (or a screen reader) gives the reason and names the other plugins in the folder. An active one shows neither, as for any active plugin;
+- bulk **Archive** skips them, with the same reason in the notice and the archive log.
+
+To archive such plugins, move each into a folder of its own first (deactivate it, then move its file and anything it needs), or archive none of them.
 
 ## Updates
 
@@ -44,7 +57,7 @@ Mothball Inactive Plugins checks the archived plugins at the same times WordPres
 - plugins from WordPress.org are checked with WordPress.org's update service (`api.wordpress.org/plugins/update-check/1.1/`), sending the archived plugins' header details, the language of the admin screen and a user agent with the WordPress version and site address, as WordPress's own check does;
 - a plugin whose `Update URI` header names another host is not checked, and a plugin that updates itself (its updater is in its own code) can't report updates while archived: unarchive either to update it.
 
-Updates found are counted in the admin menu's Updates totals, and shown under the archived plugin's row. **Update now** is unarchive, update, archive in one step:
+Updates found are counted in the admin menu's Updates totals, and shown under the archived plugin's row on the Plugins screen. **Dashboard → Updates** lists them in their own **Archived plugins** section, below WordPress's own lists: WordPress's Plugins list there only shows plugins in the plugins folder, so without it the count would point at nothing to update. Each has an **Update now** button and the section links to the Archived view. **Update now** is unarchive, update, archive in one step:
 
 1. the new version's zip is downloaded from WordPress.org (only a package on `https://downloads.wordpress.org/` is accepted) and installed into the plugins folder with WordPress's plugin installer (it is never activated; the old version isn't unzipped first, as the update would replace it anyway),
 2. it is archived straight away, replacing the old zip.
@@ -77,7 +90,7 @@ The folder is created on first use, with an empty `index.php`, an `.htaccess` th
 nginx ignores `.htaccess`. The random folder name keeps the zips' addresses from being guessed, but deny the folder in the server configuration as well:
 
 ```nginx
-location ^~ /wp-content/plugins-archive- {
+location ^~ /wp-content/mothball-archive- {
     deny all;
 }
 ```

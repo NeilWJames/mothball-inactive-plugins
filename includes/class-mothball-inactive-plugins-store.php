@@ -32,7 +32,7 @@ class Mothball_Inactive_Plugins_Store {
 	 * Start of the archive folder name. A random part is added the first time the
 	 * folder is needed, so the address of an archived zip cannot be guessed.
 	 */
-	const DEFAULT_FOLDER = 'plugins-archive';
+	const DEFAULT_FOLDER = 'mothball-archive';
 
 	/**
 	 * Option holding the header cache.
@@ -77,7 +77,7 @@ class Mothball_Inactive_Plugins_Store {
 	/**
 	 * Archive folder name, relative to the content folder.
 	 *
-	 * The first call creates the name, `plugins-archive-` and 12 random letters
+	 * The first call creates the name, `mothball-archive-` and 12 random letters
 	 * and digits, and keeps it in the option, so the address of an archived zip
 	 * cannot be guessed. A bad name (from the option or the filter) falls back to
 	 * that stored random name, never to a predictable one.
@@ -95,7 +95,7 @@ class Mothball_Inactive_Plugins_Store {
 		/**
 		 * Filters the archive folder name (relative to the content folder).
 		 *
-		 * @param string $folder Folder name. Default 'plugins-archive-' and 12 random letters and digits.
+		 * @param string $folder Folder name. Default 'mothball-archive-' and 12 random letters and digits.
 		 */
 		$folder = self::clean_folder( (string) apply_filters( 'mothball_inactive_plugins_folder', $stored ) );
 		return '' === $folder ? $stored : $folder;
@@ -639,7 +639,42 @@ class Mothball_Inactive_Plugins_Store {
 		if ( is_link( self::plugin_path( $plugin_file ) ) ) {
 			return new WP_Error( 'mothball_inactive_plugins_link', __( 'The plugin is a symbolic link, so it is not archived.', 'mothball-inactive-plugins' ) );
 		}
+		// A folder can hold more than one plugin. Archiving zips and removes the whole folder,
+		// which would take the others with it (active or not), so such a folder is never archived.
+		$others = $this->folder_neighbours( $plugin_file, array_keys( $plugins ) );
+		if ( $others ) {
+			return new WP_Error(
+				'mothball_inactive_plugins_shared',
+				sprintf(
+					/* translators: %s: Comma-separated list of plugin files. */
+					__( 'Its folder also holds %s. Archiving removes the whole folder, so it is not archived.', 'mothball-inactive-plugins' ),
+					implode( ', ', $others )
+				)
+			);
+		}
 		return true;
+	}
+
+	/**
+	 * The other installed plugins in a plugin's folder (none for a single-file plugin).
+	 *
+	 * @param string   $plugin_file Plugin basename.
+	 * @param string[] $installed   Basenames of the installed plugins.
+	 * @return string[]
+	 */
+	private function folder_neighbours( $plugin_file, $installed ) {
+		if ( ! str_contains( $plugin_file, '/' ) ) {
+			return array();
+		}
+		$prefix = self::get_slug( $plugin_file ) . '/';
+		$others = array();
+		foreach ( $installed as $file ) {
+			$file = (string) $file;
+			if ( $file !== $plugin_file && str_starts_with( $file, $prefix ) ) {
+				$others[] = $file;
+			}
+		}
+		return $others;
 	}
 
 	/**

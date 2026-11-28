@@ -117,6 +117,20 @@ trait Mothball_Inactive_Plugins_Fixtures {
 	}
 
 	/**
+	 * Add a second plugin file to a dummy folder plugin made by make_plugin() (a folder holding two plugins).
+	 *
+	 * @param string $slug Folder of the existing dummy plugin.
+	 * @param string $name File name of the added plugin, without .php.
+	 * @return string Basename of the added plugin.
+	 */
+	protected function add_plugin_file( $slug, $name ) {
+		$this->write_file( WP_PLUGIN_DIR . '/' . $slug . '/' . $name . '.php', $this->plugin_code( $name, '1.0' ) );
+		wp_clean_plugins_cache( false );
+		$this->mip->store->reset();
+		return $slug . '/' . $name . '.php';
+	}
+
+	/**
 	 * Main file code of a dummy plugin.
 	 *
 	 * @param string                $slug    Plugin slug.

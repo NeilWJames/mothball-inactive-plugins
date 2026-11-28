@@ -3,7 +3,7 @@
  * Plugin Name:       Mothball Inactive Plugins
  * Plugin URI:        https://github.com/NeilWJames/mothball-inactive-plugins
  * Description:       Keeps inactive plugins out of the plugins folder by archiving them as zip files, and puts them back when they are needed. Archived plugins stay listed and can still be updated.
- * Version:           0.1.0
+ * Version:           0.2
  * Requires at least: 6.5
  * Requires PHP:      8.2
  * Author:            Neil James
@@ -35,7 +35,7 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <https://www.gnu.org/licenses/>.
 */
 
-define( 'MOTHBALL_INACTIVE_PLUGINS_VERSION', '0.1.0' );
+define( 'MOTHBALL_INACTIVE_PLUGINS_VERSION', '0.2' );
 define( 'MOTHBALL_INACTIVE_PLUGINS_FILE', __FILE__ );
 
 // Admin screens, admin-post actions and the WP-Cron update check only. Nothing runs on the front end.

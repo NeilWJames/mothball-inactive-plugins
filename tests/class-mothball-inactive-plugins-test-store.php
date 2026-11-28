@@ -23,7 +23,7 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 	}
 
 	/**
-	 * Without any setting, the folder is `plugins-archive-` and 12 random characters, created once and kept.
+	 * Without any setting, the folder is `mothball-archive-` and 12 random characters, created once and kept.
 	 *
 	 * @return void
 	 */
@@ -32,7 +32,7 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 		delete_site_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION );
 
 		$folder = $this->mip->store->get_folder();
-		$this->assertMatchesRegularExpression( '/^plugins-archive-[a-z0-9]{12}$/', $folder );
+		$this->assertMatchesRegularExpression( '/^mothball-archive-[a-z0-9]{12}$/', $folder );
 		$this->assertSame( $folder, get_site_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION ) );
 		$this->assertSame( $folder, ( new Mothball_Inactive_Plugins_Store() )->get_folder(), 'The same name next time.' );
 
@@ -51,7 +51,7 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 		remove_all_filters( 'mothball_inactive_plugins_folder' );
 		foreach ( array( '../outside', 'a/b', 'plugins', '' ) as $bad ) {
 			update_site_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION, $bad );
-			$this->assertMatchesRegularExpression( '/^plugins-archive-[a-z0-9]{12}$/', $this->mip->store->get_folder(), $bad );
+			$this->assertMatchesRegularExpression( '/^mothball-archive-[a-z0-9]{12}$/', $this->mip->store->get_folder(), $bad );
 		}
 
 		update_site_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION, 'my-archive' );
@@ -174,6 +174,35 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 		update_blog_option( $site_id, 'active_plugins', array() );
 		$this->mip->store->reset();
 		$this->assertTrue( $this->mip->store->archive( $file ), 'Once deactivated there, it can be archived.' );
+	}
+
+	/**
+	 * A folder holding another plugin is never archived, whether that plugin is active or not.
+	 *
+	 * @return void
+	 */
+	public function test_archive_refuses_folder_with_another_plugin() {
+		$file  = $this->make_plugin( 'mip-test-pair' );
+		$other = $this->add_plugin_file( 'mip-test-pair', 'mip-test-pair-b' );
+
+		foreach ( array( array(), array( $other ) ) as $active ) {
+			update_option( 'active_plugins', $active );
+			$result = $this->mip->store->archive( $file );
+
+			$this->assertWPError( $result );
+			$this->assertSame( 'mothball_inactive_plugins_shared', $result->get_error_code() );
+			$this->assertStringContainsString( $other, $result->get_error_message() );
+			$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
+			$this->assertFileExists( WP_PLUGIN_DIR . '/' . $other );
+			$this->assertFileDoesNotExist( $this->archive_dir . '/mip-test-pair.zip' );
+		}
+		update_option( 'active_plugins', array() );
+
+		// The other plugin is refused the same way.
+		$result = $this->mip->store->check_archivable( $other );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mothball_inactive_plugins_shared', $result->get_error_code() );
+		$this->assertStringContainsString( $file, $result->get_error_message() );
 	}
 
 	/**

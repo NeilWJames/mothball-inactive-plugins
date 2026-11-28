@@ -4,7 +4,7 @@ The following filters are available for this plugin:
 
 * `mothball_inactive_plugins_folder`
 
-    Changes the archive folder name (relative to `wp-content`). Default: the `mothball_inactive_plugins_folder` option, which is set to `plugins-archive-` and 12 random letters and digits when the folder is first needed. Must be a single folder level; anything else falls back to the option's name.
+    Changes the archive folder name (relative to `wp-content`). Default: the `mothball_inactive_plugins_folder` option, which is set to `mothball-archive-` and 12 random letters and digits when the folder is first needed. Must be a single folder level; anything else falls back to the option's name.
 
 * `mothball_inactive_plugins_updates`
 

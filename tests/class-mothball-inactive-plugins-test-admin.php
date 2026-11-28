@@ -121,6 +121,33 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 	}
 
 	/**
+	 * A plugin whose folder holds another plugin gets a plain Non-archivable label, with the reason, instead of Archive.
+	 *
+	 * @return void
+	 */
+	public function test_non_archivable_for_folder_with_another_plugin() {
+		$file    = $this->make_plugin( 'mip-test-pair' );
+		$other   = $this->add_plugin_file( 'mip-test-pair', 'mip-test-pair-b' );
+		$actions = $this->mip->action_links( array( 'activate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
+
+		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-archive', $actions );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-non-archivable', $actions );
+		$this->assertArrayHasKey( 'activate', $actions );
+		$label = $actions['mothball-inactive-plugins-non-archivable'];
+		$this->assertStringContainsString( 'Non-archivable', $label );
+		$this->assertStringContainsString( $other, $label, 'The reason names the other plugin.' );
+		$this->assertStringContainsString( 'screen-reader-text', $label );
+		$this->assertStringNotContainsString( '<a ', $label, 'Not a link: there is nothing to select.' );
+
+		// Active: neither Archive nor the label (deactivating comes first, as for any plugin).
+		update_option( 'active_plugins', array( $file ) );
+		$actions = $this->mip->action_links( array( 'deactivate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
+		update_option( 'active_plugins', array() );
+		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-archive', $actions );
+		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-non-archivable', $actions );
+	}
+
+	/**
 	 * Users who cannot install plugins get no actions.
 	 *
 	 * @return void
@@ -394,6 +421,61 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 		$this->assertStringContainsString( 'There is a new version of Test mip-test-urow available: 1.1.', $out );
 		$this->assertStringContainsString( 'action=mothball_inactive_plugins_update', $out );
 		$this->assertStringContainsString( 'aria-label="Update Test mip-test-urow now"', $out, 'Update now names its plugin for screen readers.' );
+	}
+
+	/**
+	 * Dashboard → Updates lists archived plugins with updates (they are in the Updates count), and nothing without one.
+	 *
+	 * @return void
+	 */
+	public function test_updates_screen_section() {
+		$file = $this->archived( 'mip-test-ucore' );
+
+		ob_start();
+		$this->mip->updates_screen_section();
+		$this->assertSame( '', ob_get_clean(), 'No update: nothing shown.' );
+
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '1.1',
+					'package'     => 'https://downloads.wordpress.org/plugin/mip-test-ucore.1.1.zip',
+				),
+			),
+			$calls
+		);
+		$this->mip->updates->check();
+
+		ob_start();
+		$this->mip->updates_screen_section();
+		$out = (string) ob_get_clean();
+		$this->assertStringContainsString( '<h2>Archived plugins</h2>', $out );
+		$this->assertStringContainsString( 'Test mip-test-ucore', $out );
+		$this->assertStringContainsString( 'Archived version: 1.0. New version: 1.1.', $out );
+		$this->assertStringContainsString( 'action=mothball_inactive_plugins_update', $out );
+		$this->assertStringContainsString( 'aria-label="Update Test mip-test-ucore now"', $out );
+		$this->assertStringContainsString( 'plugin_status=archived', $out, 'Links to the Archived view.' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		ob_start();
+		$this->mip->updates_screen_section();
+		$this->assertSame( '', ob_get_clean(), 'Not shown to users who cannot update plugins.' );
+	}
+
+	/**
+	 * Update now started from Dashboard → Updates returns there, so its notice is shown there too.
+	 *
+	 * @return void
+	 */
+	public function test_notices_on_updates_screen() {
+		$file = $this->make_plugin( 'mip-test-unotice' );
+		$this->set_request( array( '_wpnonce' => wp_create_nonce( 'bulk-plugins' ) ) );
+		$this->mip->handle_bulk( 'x', 'mothball-inactive-plugins-archive', array( $file ) );
+
+		set_current_screen( is_multisite() ? 'update-core-network' : 'update-core' );
+		ob_start();
+		$this->mip->notices();
+		$this->assertStringContainsString( '1 plugin archived.', (string) ob_get_clean() );
 	}
 
 	/**
