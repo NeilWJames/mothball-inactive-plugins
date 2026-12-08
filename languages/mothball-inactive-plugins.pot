@@ -1,36 +1,36 @@
 # Copyright (C) 2026 Neil James
-# This file is distributed under the GPL v3.
+# This file is distributed under the GPLv3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Mothball Inactive Plugins 0.2\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/mothball-inactive-plugins\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-28T20:09:47+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-08T19:51:26+00:00\n"
+"Project-Id-Version: Mothball Inactive Plugins 0.2.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/mothball-inactive-plugins\n"
 "X-Domain: mothball-inactive-plugins\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: mothball-inactive-plugins.php
+#: mothball-inactive-plugins.php:3
 msgid "Mothball Inactive Plugins"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: mothball-inactive-plugins.php
+#: mothball-inactive-plugins.php:4
 msgid "https://github.com/NeilWJames/mothball-inactive-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: mothball-inactive-plugins.php
+#: mothball-inactive-plugins.php:5
 msgid "Keeps inactive plugins out of the plugins folder by archiving them as zip files, and puts them back when they are needed. Archived plugins stay listed and can still be updated."
 msgstr ""
 
 #. Author of the plugin
-#: mothball-inactive-plugins.php
+#: mothball-inactive-plugins.php:9
 msgid "Neil James"
 msgstr ""
 
@@ -84,246 +84,251 @@ msgstr ""
 msgid "(opens in a new tab)"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:171
+#: includes/class-mothball-inactive-plugins-log.php:166
 msgid "Archived"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:172
+#: includes/class-mothball-inactive-plugins-log.php:167
 msgid "Unarchived"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:173
+#: includes/class-mothball-inactive-plugins-log.php:168
 msgid "Updated"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:174
+#: includes/class-mothball-inactive-plugins-log.php:169
 msgid "Zip added to the archive folder by hand"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:175
+#: includes/class-mothball-inactive-plugins-log.php:170
 msgid "Zip removed from the archive folder by hand"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:188
+#: includes/class-mothball-inactive-plugins-log.php:183
 msgid "WordPress"
 msgstr ""
 
 #. translators: %d: User ID.
-#: includes/class-mothball-inactive-plugins-log.php:192
+#: includes/class-mothball-inactive-plugins-log.php:187
 #, php-format
 msgid "Deleted user (ID %d)"
 msgstr ""
 
-#. translators: Read between two version numbers by screen readers, as in "1.1 to 1.2".
-#: includes/class-mothball-inactive-plugins-log.php:223
+#: includes/class-mothball-inactive-plugins-log.php:218
 msgctxt "version change"
 msgid "to"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:237
+#: includes/class-mothball-inactive-plugins-log.php:232
 msgid "Date (UTC)"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:238
-#: includes/class-mothball-inactive-plugins.php:918
+#: includes/class-mothball-inactive-plugins-log.php:233
+#: includes/class-mothball-inactive-plugins.php:940
 msgid "User"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:239
-#: includes/class-mothball-inactive-plugins.php:918
+#: includes/class-mothball-inactive-plugins-log.php:234
+#: includes/class-mothball-inactive-plugins.php:940
 msgid "Action"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:240
-#: includes/class-mothball-inactive-plugins.php:918
+#: includes/class-mothball-inactive-plugins-log.php:235
+#: includes/class-mothball-inactive-plugins.php:940
 msgid "Plugin"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:241
+#: includes/class-mothball-inactive-plugins-log.php:236
 msgid "Plugin file"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:242
-#: includes/class-mothball-inactive-plugins.php:918
+#: includes/class-mothball-inactive-plugins-log.php:237
+#: includes/class-mothball-inactive-plugins.php:940
 msgid "Version"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:243
-#: includes/class-mothball-inactive-plugins.php:918
+#: includes/class-mothball-inactive-plugins-log.php:238
+#: includes/class-mothball-inactive-plugins.php:940
 msgid "Result"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:244
+#: includes/class-mothball-inactive-plugins-log.php:239
 msgid "Message"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:255
-#: includes/class-mothball-inactive-plugins.php:945
+#: includes/class-mothball-inactive-plugins-log.php:250
+#: includes/class-mothball-inactive-plugins.php:967
 msgid "Failed"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-log.php:255
-#: includes/class-mothball-inactive-plugins.php:946
+#: includes/class-mothball-inactive-plugins-log.php:250
+#: includes/class-mothball-inactive-plugins.php:968
 msgid "Done"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:183
+#: includes/class-mothball-inactive-plugins-store.php:235
 msgid "File changes are disabled on this site (DISALLOW_FILE_MODS), so plugins cannot be archived, unarchived or updated."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:186
-#: includes/class-mothball-inactive-plugins-store.php:397
+#: includes/class-mothball-inactive-plugins-store.php:238
+#: includes/class-mothball-inactive-plugins-store.php:438
 msgid "The PHP zip extension is not available, so plugins cannot be archived."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:192
+#: includes/class-mothball-inactive-plugins-store.php:244
 msgid "WordPress cannot write directly to the wp-content folder, so plugins cannot be archived."
 msgstr ""
 
-#. translators: 1: Number of archived plugins, 2: Comma-separated plugin names.
-#: includes/class-mothball-inactive-plugins-store.php:240
-#, php-format
-msgid "Mothball Inactive Plugins cannot be deleted while %1$s plugin is archived (%2$s). Unarchive it first, then delete Mothball Inactive Plugins."
-msgid_plural "Mothball Inactive Plugins cannot be deleted while %1$s plugins are archived (%2$s). Unarchive them first, then delete Mothball Inactive Plugins."
-msgstr[0] ""
-msgstr[1] ""
-
-#: includes/class-mothball-inactive-plugins-store.php:393
+#: includes/class-mothball-inactive-plugins-store.php:434
 msgid "The archive file name is not valid."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:401
+#: includes/class-mothball-inactive-plugins-store.php:442
 msgid "The archive file cannot be opened."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:427
+#: includes/class-mothball-inactive-plugins-store.php:468
 msgid "The archive holds files outside the plugin folder."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:455
+#: includes/class-mothball-inactive-plugins-store.php:496
 msgid "The archive does not hold a plugin."
 msgstr ""
 
 #. translators: %s: Archive file name.
-#: includes/class-mothball-inactive-plugins-store.php:513
+#: includes/class-mothball-inactive-plugins-store.php:554
 #, php-format
 msgid "The archive already holds %s."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:530
+#: includes/class-mothball-inactive-plugins-store.php:571
 msgid "The archive file could not be saved."
 msgstr ""
 
 #. translators: %s: Plugin folder or file name.
-#: includes/class-mothball-inactive-plugins-store.php:547
+#: includes/class-mothball-inactive-plugins-store.php:588
 #, php-format
 msgid "The plugin was archived, but %s could not be completely removed from the plugins folder. Remove it by hand."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:619
+#: includes/class-mothball-inactive-plugins-store.php:660
 msgid "The plugin is not installed."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:622
+#: includes/class-mothball-inactive-plugins-store.php:663
 msgid "Mothball Inactive Plugins cannot archive itself."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:625
+#: includes/class-mothball-inactive-plugins-store.php:666
 msgid "Only inactive plugins can be archived. Deactivate it first."
 msgstr ""
 
-#. translators: %d: Number of sites.
-#: includes/class-mothball-inactive-plugins-store.php:634
+#. translators: %d: Number of networks.
+#: includes/class-mothball-inactive-plugins-store.php:676
 #, php-format
-msgid "Only inactive plugins can be archived. It is active on %d site of the network: deactivate it there first."
-msgid_plural "Only inactive plugins can be archived. It is active on %d sites of the network: deactivate it there first."
+msgid "Only inactive plugins can be archived. It is network-active on %d other network: deactivate it there first."
+msgid_plural "Only inactive plugins can be archived. It is network-active on %d other networks: deactivate it there first."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-mothball-inactive-plugins-store.php:640
+#. translators: %d: Number of sites.
+#: includes/class-mothball-inactive-plugins-store.php:688
+#, php-format
+msgid "Only inactive plugins can be archived. It is active on %d site: deactivate it there first."
+msgid_plural "Only inactive plugins can be archived. It is active on %d sites: deactivate it there first."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: Comma-separated list of plugin names.
+#: includes/class-mothball-inactive-plugins-store.php:701
+#, php-format
+msgid "It is required by %s, so it is not archived."
+msgstr ""
+
+#: includes/class-mothball-inactive-plugins-store.php:707
 msgid "The plugin is a symbolic link, so it is not archived."
 msgstr ""
 
 #. translators: %s: Comma-separated list of plugin files.
-#: includes/class-mothball-inactive-plugins-store.php:650
+#: includes/class-mothball-inactive-plugins-store.php:717
 #, php-format
 msgid "Its folder also holds %s. Archiving removes the whole folder, so it is not archived."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:731
+#: includes/class-mothball-inactive-plugins-store.php:868
 msgid "The plugin contains a symbolic link, so it is not archived."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:745
-#: includes/class-mothball-inactive-plugins-store.php:753
+#: includes/class-mothball-inactive-plugins-store.php:882
+#: includes/class-mothball-inactive-plugins-store.php:890
 msgid "The archive file could not be created."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:757
+#: includes/class-mothball-inactive-plugins-store.php:894
 msgid "The archive file could not be written."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:763
+#: includes/class-mothball-inactive-plugins-store.php:900
 msgid "The archive file could not be checked."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:769
+#: includes/class-mothball-inactive-plugins-store.php:906
 msgid "The archive file is incomplete."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:776
+#: includes/class-mothball-inactive-plugins-store.php:913
 msgid "The archive file does not hold the expected plugin."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:805
+#: includes/class-mothball-inactive-plugins-store.php:942
 msgid "The plugin is not in the archive."
 msgstr ""
 
 #. translators: %s: Plugin folder or file name.
-#: includes/class-mothball-inactive-plugins-store.php:817
+#: includes/class-mothball-inactive-plugins-store.php:954
 #, php-format
 msgid "The plugins folder already holds %s, so the archived copy was not restored."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:842
-#: includes/class-mothball-inactive-plugins-store.php:868
+#: includes/class-mothball-inactive-plugins-store.php:979
+#: includes/class-mothball-inactive-plugins-store.php:1005
 msgid "The plugin could not be restored from the archive."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:951
+#: includes/class-mothball-inactive-plugins-store.php:1088
 msgid "The filesystem could not be accessed."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-store.php:956
+#: includes/class-mothball-inactive-plugins-store.php:1093
 msgid "The archive folder could not be created."
 msgstr ""
 
 #. translators: %s: File name (index.php, .htaccess or web.config).
-#: includes/class-mothball-inactive-plugins-store.php:976
+#: includes/class-mothball-inactive-plugins-store.php:1113
 #, php-format
 msgid "The archive folder could not be protected (%s could not be written), so nothing was changed."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-updates.php:328
+#: includes/class-mothball-inactive-plugins-updates.php:324
 msgid "There is no update available for this archived plugin."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-updates.php:331
+#: includes/class-mothball-inactive-plugins-updates.php:327
 msgid "Archived plugins are only updated from WordPress.org. Unarchive this plugin to update it."
 msgstr ""
 
 #. translators: %s: Plugin folder or file name.
-#: includes/class-mothball-inactive-plugins-updates.php:343
+#: includes/class-mothball-inactive-plugins-updates.php:339
 #, php-format
 msgid "The plugins folder already holds %s, so the update was not installed."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins-updates.php:366
+#: includes/class-mothball-inactive-plugins-updates.php:362
 msgid "The update failed; the archived copy is unchanged."
 msgstr ""
 
 #. translators: %s: Error message.
-#: includes/class-mothball-inactive-plugins-updates.php:375
+#: includes/class-mothball-inactive-plugins-updates.php:371
 #, php-format
 msgid "The plugin was updated but could not be archived again, so it has been left (inactive) in the plugins folder: %s"
 msgstr ""
@@ -341,7 +346,7 @@ msgid "Unarchive %s"
 msgstr ""
 
 #: includes/class-mothball-inactive-plugins.php:264
-#: includes/class-mothball-inactive-plugins.php:508
+#: includes/class-mothball-inactive-plugins.php:530
 msgid "Unarchive"
 msgstr ""
 
@@ -353,7 +358,7 @@ msgid "Archive %s"
 msgstr ""
 
 #: includes/class-mothball-inactive-plugins.php:277
-#: includes/class-mothball-inactive-plugins.php:513
+#: includes/class-mothball-inactive-plugins.php:535
 msgid "Archive"
 msgstr ""
 
@@ -362,180 +367,182 @@ msgid "Non-archivable"
 msgstr ""
 
 #. translators: 1: Date, 2: Time since then, such as "3 months".
-#: includes/class-mothball-inactive-plugins.php:333
+#: includes/class-mothball-inactive-plugins.php:335
 #, php-format
 msgid "Archived on %1$s (%2$s ago)"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:340
+#: includes/class-mothball-inactive-plugins.php:342
 msgctxt "plugin state"
 msgid "Archived"
 msgstr ""
 
+#. translators: %s: Number of archived plugins.
+#: includes/class-mothball-inactive-plugins.php:353
+#, php-format
+msgid "%s plugin is archived. If Mothball Inactive Plugins is deactivated or deleted, it is no longer listed but stays as a zip file in the archive folder in wp-content; reactivating or reinstalling Mothball Inactive Plugins lists it again. Unarchive it first if you want it back in the plugins folder."
+msgid_plural "%s plugins are archived. If Mothball Inactive Plugins is deactivated or deleted, they are no longer listed but stay as zip files in the archive folder in wp-content; reactivating or reinstalling Mothball Inactive Plugins lists them again. Unarchive any you want back in the plugins folder first."
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: %s: Why the plugin cannot be archived.
-#: includes/class-mothball-inactive-plugins.php:352
+#: includes/class-mothball-inactive-plugins.php:374
 #, php-format
 msgid "Non-archivable: %s"
 msgstr ""
 
 #. translators: 1: Plugin name, 2: Version number.
-#: includes/class-mothball-inactive-plugins.php:399
+#: includes/class-mothball-inactive-plugins.php:421
 #, php-format
 msgid "There is a new version of %1$s available: %2$s."
 msgstr ""
 
 #. translators: %s: Plugin name.
-#: includes/class-mothball-inactive-plugins.php:408
-#: includes/class-mothball-inactive-plugins.php:481
+#: includes/class-mothball-inactive-plugins.php:430
+#: includes/class-mothball-inactive-plugins.php:503
 #, php-format
 msgctxt "plugin"
 msgid "Update %s now"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:409
-#: includes/class-mothball-inactive-plugins.php:482
+#: includes/class-mothball-inactive-plugins.php:431
+#: includes/class-mothball-inactive-plugins.php:504
 msgid "Update now"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:410
+#: includes/class-mothball-inactive-plugins.php:432
 msgid "(the new version is installed and archived again)."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:449
+#: includes/class-mothball-inactive-plugins.php:471
 msgid "Archived plugins"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:450
+#: includes/class-mothball-inactive-plugins.php:472
 msgid "These archived plugins have new versions available. They are not in the Plugins list above because they are kept in the archive, not in the plugins folder. Update now installs the new version from WordPress.org and archives it again; it is never activated."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:462
+#: includes/class-mothball-inactive-plugins.php:484
 msgid "Archived plugins with updates"
 msgstr ""
 
 #. translators: 1: Archived version number, 2: New version number.
-#: includes/class-mothball-inactive-plugins.php:470
+#: includes/class-mothball-inactive-plugins.php:492
 #, php-format
 msgid "Archived version: %1$s. New version: %2$s."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:492
+#: includes/class-mothball-inactive-plugins.php:514
 msgid "View archived plugins"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:538
+#: includes/class-mothball-inactive-plugins.php:560
 msgid "Sorry, you are not allowed to manage archived plugins."
 msgstr ""
 
-#. translators: %s: Number of plugins.
-#: includes/class-mothball-inactive-plugins.php:568
+#: includes/class-mothball-inactive-plugins.php:590
 #, php-format
 msgid "%s plugin archived."
 msgid_plural "%s plugins archived."
 msgstr[0] ""
 msgstr[1] ""
 
-#. translators: %s: Number of plugins.
-#: includes/class-mothball-inactive-plugins.php:570
+#: includes/class-mothball-inactive-plugins.php:592
 #, php-format
 msgid "%s plugin unarchived. It is in the plugins folder, inactive."
 msgid_plural "%s plugins unarchived. They are in the plugins folder, inactive."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-mothball-inactive-plugins.php:584
+#: includes/class-mothball-inactive-plugins.php:606
 msgid "Sorry, you are not allowed to archive plugins."
 msgstr ""
 
 #. translators: %s: Plugin name.
-#: includes/class-mothball-inactive-plugins.php:594
+#: includes/class-mothball-inactive-plugins.php:616
 #, php-format
 msgid "%s archived."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:607
+#: includes/class-mothball-inactive-plugins.php:629
 msgid "Sorry, you are not allowed to unarchive plugins."
 msgstr ""
 
 #. translators: %s: Plugin name.
-#: includes/class-mothball-inactive-plugins.php:617
+#: includes/class-mothball-inactive-plugins.php:639
 #, php-format
 msgid "%s unarchived. It is in the plugins folder, inactive."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:630
+#: includes/class-mothball-inactive-plugins.php:652
 msgid "Sorry, you are not allowed to update plugins."
 msgstr ""
 
 #. translators: 1: Plugin name, 2: Version number.
-#: includes/class-mothball-inactive-plugins.php:643
+#: includes/class-mothball-inactive-plugins.php:665
 #, php-format
 msgid "%1$s updated to version %2$s and archived again."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:678
+#: includes/class-mothball-inactive-plugins.php:700
 msgid "No plugin was given."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:844
-#: includes/class-mothball-inactive-plugins.php:845
-#: includes/class-mothball-inactive-plugins.php:900
+#: includes/class-mothball-inactive-plugins.php:866
+#: includes/class-mothball-inactive-plugins.php:867
+#: includes/class-mothball-inactive-plugins.php:922
 msgid "Archive log"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:891
-#: includes/class-mothball-inactive-plugins.php:1011
+#: includes/class-mothball-inactive-plugins.php:913
+#: includes/class-mothball-inactive-plugins.php:1033
 msgid "Sorry, you are not allowed to see the archive log."
 msgstr ""
 
 #. translators: %d: Number of entries kept.
-#: includes/class-mothball-inactive-plugins.php:904
+#: includes/class-mothball-inactive-plugins.php:926
 #, php-format
 msgid "Plugins archived, unarchived and updated, and zips added to or removed from the archive folder by hand. The newest %d entries are kept."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:913
+#: includes/class-mothball-inactive-plugins.php:935
 msgid "Download as CSV"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:917
+#: includes/class-mothball-inactive-plugins.php:939
 msgid "Archive log, newest first"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:918
+#: includes/class-mothball-inactive-plugins.php:940
 msgid "Date"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:923
+#: includes/class-mothball-inactive-plugins.php:945
 msgid "Nothing has been logged yet."
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:952
+#: includes/class-mothball-inactive-plugins.php:974
 msgid "Archive log pages"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:970
+#: includes/class-mothball-inactive-plugins.php:992
 msgid "How much of the log to clear"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:971
+#: includes/class-mothball-inactive-plugins.php:993
 msgid "Delete all entries"
 msgstr ""
 
 #. translators: %d: Number of entries.
-#: includes/class-mothball-inactive-plugins.php:975
+#: includes/class-mothball-inactive-plugins.php:997
 #, php-format
 msgid "Keep the latest %d entries"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:979
+#: includes/class-mothball-inactive-plugins.php:1001
 msgid "Clear the log"
 msgstr ""
 
-#: includes/class-mothball-inactive-plugins.php:1028
+#: includes/class-mothball-inactive-plugins.php:1050
 msgid "Sorry, you are not allowed to clear the archive log."
-msgstr ""
-
-#: uninstall.php:38
-msgid "Mothball Inactive Plugins not deleted"
 msgstr ""
