@@ -830,8 +830,8 @@ class Mothball_Inactive_Plugins_Store {
 					'number' => 0,
 				)
 			);
-			// get_networks() returns a count only when asked for one ('count' => true).
-			foreach ( is_array( $network_ids ) ? $network_ids : array() as $network_id ) {
+			// (array): older WordPress stubs type this as array|int; newer ones narrow it to int[] for 'fields' => 'ids'.
+			foreach ( (array) $network_ids as $network_id ) {
 				$network_id = (int) $network_id;
 				if ( $current === $network_id ) {
 					continue;
