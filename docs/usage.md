@@ -21,14 +21,14 @@ An archived plugin is treated as installed and inactive; only where (and how) it
 
 - **Archived** view: just the archived plugins.
 - **All** (and search results): installed and archived plugins together. Archived rows are marked **Archived** and have no auto-update toggle.
-- Inactive plugins have an **Archive** action. Active plugins (on multisite: active on the network or on any site), Must-Use plugins, drop-ins, Mothball Inactive Plugins itself and plugins that are symbolic links are not offered it.
-- An inactive plugin whose folder also holds another plugin is marked **Non-archivable** instead (plain text, not a link). See [Plugins sharing a folder](#plugins-sharing-a-folder).
+- Inactive plugins have an **Archive** action. Active plugins (on multisite: network-active on any network, or active on any site of any network), Must-Use plugins, drop-ins, Mothball Inactive Plugins itself and plugins that are symbolic links are not offered it.
+- An inactive plugin whose folder also holds another plugin, or that another installed plugin requires, is marked **Non-archivable** instead (plain text, not a link). See [Plugins sharing a folder](#plugins-sharing-a-folder) and [Required plugins](#required-plugins).
 - An archived plugin's only action is **Unarchive**: it is put back in the plugins folder, inactive, by WordPress's own plugin installer (as if its zip had been uploaded on **Plugins → Add New**). Activate or delete it from there as usual. A single-file plugin (such as `hello.php`) comes back in a folder of its own (`hello/hello.php`), as WordPress's installer always does with a single file; it works the same, but settings WordPress keeps by the plugin's file name, such as whether it auto-updates, don't carry over.
 - Bulk actions **Archive** and **Unarchive**. In the Archived view, Unarchive is the only bulk action. WordPress's own bulk actions (Activate, Delete, ...) skip archived plugins.
 - Archived rows show when the plugin was archived and how long ago ("Archived on 12 March 2026 (3 months ago)"). Updating an archived plugin keeps the date it was first archived; a zip copied into the archive folder by hand is dated by its file time.
 - If file changes are disabled on the site (`DISALLOW_FILE_MODS`), or WordPress can't write to `wp-content` directly, archived plugins are still listed but no Archive, Unarchive or Update now is offered, and the screen says why.
 
-On multisite all of this is in **Network Admin → Plugins**; sub-site Plugins screens don't show archived plugins.
+On multisite all of this is in **Network Admin → Plugins**; sub-site Plugins screens don't show archived plugins. On an installation with several networks, every network shares one plugins folder, so they also share one archive: its folder name, the list of archived plugins, their updates and the log are kept on the main network, and each Network Admin shows the same archived plugins.
 
 ## Safety
 
@@ -49,6 +49,12 @@ Archiving works on a whole folder: it is zipped and then removed from the plugin
 - bulk **Archive** skips them, with the same reason in the notice and the archive log.
 
 To archive such plugins, move each into a folder of its own first (deactivate it, then move its file and anything it needs), or archive none of them.
+
+### Required plugins
+
+A plugin can name the plugins it needs in its `Requires Plugins` header (WordPress 6.5 and later). WordPress then doesn't offer **Delete** for a plugin that another installed plugin requires, and archiving removes a plugin's files just as deleting does. So an inactive plugin that another installed plugin requires is marked **Non-archivable**; its details line names the plugins that need it, and bulk **Archive** skips it with the same reason.
+
+Archived plugins are not installed, so they don't count: archive the plugin that needs it first, and the required one can then be archived too. The slugs are read as WordPress reads them, including its `wp_plugin_dependencies_slug` filter.
 
 ## Updates
 
@@ -74,7 +80,7 @@ Archiving or unarchiving a plugin clears WordPress's own plugin update data (as 
 - actions that failed, with the reason;
 - zips added to or removed from the archive folder by hand (logged the next time the folder is read, with "WordPress" as the user when no one is logged in).
 
-The newest 500 entries are kept, in the network option (site option on a single site) `mothball_inactive_plugins_log`. **Download as CSV** saves them all (UTF-8, times in UTC); **Clear the log** either deletes all entries or keeps only the latest 100, whichever is chosen next to it; one must be chosen, and it can't be undone. It needs the `activate_plugins` capability, so it stays visible when file changes are disabled.
+The newest 500 entries are kept, in the option `mothball_inactive_plugins_log` (on multisite, a network option of the main network). **Download as CSV** saves them all (UTF-8, times in UTC); **Clear the log** either deletes all entries or keeps only the latest 100, whichever is chosen next to it; one must be chosen, and it can't be undone. It needs the `activate_plugins` capability, so it stays visible when file changes are disabled.
 
 ## Requirements
 
@@ -83,7 +89,7 @@ The newest 500 entries are kept, in the network option (site option on a single 
 
 ## The archive folder
 
-The folder is created on first use, with an empty `index.php`, an `.htaccess` that refuses all requests (Apache and LiteSpeed) and a `web.config` that does the same on IIS (request filtering, which IIS has built in). If any of them can't be written, nothing is archived. A small `access-check.txt` is written for the Site Health test. Its random name is kept in the network option (site option on a single site) `mothball_inactive_plugins_folder`.
+The folder is created on first use, with an empty `index.php`, an `.htaccess` that refuses all requests (Apache and LiteSpeed) and a `web.config` that does the same on IIS (request filtering, which IIS has built in). If any of them can't be written, nothing is archived. A small `access-check.txt` is written for the Site Health test. Its random name is kept in the option `mothball_inactive_plugins_folder` (on multisite, a network option of the main network).
 
 ### nginx
 
@@ -109,10 +115,13 @@ Before anything is archived there is no folder, and nothing to check.
 
 ### Changing the folder name
 
-Set the network option (site option on a single site) `mothball_inactive_plugins_folder`, or use the `mothball_inactive_plugins_folder` filter. The name is a single folder inside `wp-content`; anything else falls back to the random name in the option. A name of your own is only as hard to guess as you make it. Move existing zips to the new folder yourself.
+Set the option `mothball_inactive_plugins_folder` (on multisite, the main network's network option), or use the `mothball_inactive_plugins_folder` filter. The name is a single folder inside `wp-content`; anything else falls back to the random name in the option. A name of your own is only as hard to guess as you make it. Move existing zips to the new folder yourself.
 
 ## Uninstalling
 
-Mothball Inactive Plugins cannot be deleted while any plugins are archived, since nothing else would list them. `uninstall.php` refuses (on the Plugins screen as a "Deletion failed" message naming the archived plugins; elsewhere, including WP-CLI, as an error) and WordPress keeps Mothball Inactive Plugins' files. Reactivate it, unarchive the plugins, then delete it.
+Mothball Inactive Plugins can be deactivated and deleted like any plugin; it never refuses. While plugins are archived, its own row on the Plugins screen says how many there are and what deactivating or deleting it means for them, so the choice is an informed one.
 
-With the archive empty, uninstalling removes its cached data and its log (`mothball_inactive_plugins_plugins`, `mothball_inactive_plugins_updates`, `mothball_inactive_plugins_log`). The archive folder and the `mothball_inactive_plugins_folder` option are kept.
+- **Deactivated or deleted with plugins archived**: the archived plugins stay as zips in the archive folder, but nothing lists them. Deleting keeps all of Mothball Inactive Plugins' data too (`mothball_inactive_plugins_plugins`, `mothball_inactive_plugins_updates`, `mothball_inactive_plugins_log`), so reactivating or reinstalling it lists them again exactly as before. Unarchive any you want back in the plugins folder first.
+- **Deleted with nothing archived**: its cached data and its log (the three options above) are removed.
+
+The archive folder and the `mothball_inactive_plugins_folder` option are always kept, so a reinstall finds the same folder.

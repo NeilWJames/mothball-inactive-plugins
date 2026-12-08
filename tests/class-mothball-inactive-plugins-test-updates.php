@@ -134,6 +134,37 @@ class Mothball_Inactive_Plugins_Test_Updates extends Mothball_Inactive_Plugins_T
 	}
 
 	/**
+	 * An Update URI that names no host (`Update URI: false` asks for no updates) keeps the plugin
+	 * out of the WordPress.org check; plugins without one, or with a WordPress.org one, are sent.
+	 *
+	 * @return void
+	 */
+	public function test_update_uri_without_host_not_checked() {
+		$none  = $this->archived( 'mip-test-noupdates', '1.0', array( 'Update URI' => 'false' ) );
+		$wporg = $this->archived( 'mip-test-wporg', '1.0', array( 'Update URI' => 'https://wordpress.org/plugins/mip-test-wporg/' ) );
+		$plain = $this->archived( 'mip-test-plain' );
+		$sent  = array();
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args, $url ) use ( &$sent ) {
+				if ( Mothball_Inactive_Plugins_Updates::API_URL === $url ) {
+					$sent = array_keys( json_decode( $args['body']['plugins'], true )['plugins'] );
+				}
+				return $pre;
+			},
+			5,
+			3
+		);
+		$this->fake_api( array(), $calls );
+
+		$this->mip->updates->check();
+		$this->assertSame( 1, $calls );
+		sort( $sent );
+		$this->assertSame( array( $plain, $wporg ), $sent );
+		$this->assertNotContains( $none, $sent );
+	}
+
+	/**
 	 * Only packages from downloads.wordpress.org are installed, even if a filter adds another.
 	 *
 	 * @return void

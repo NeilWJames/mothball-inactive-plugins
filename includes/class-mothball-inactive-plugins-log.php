@@ -119,7 +119,7 @@ class Mothball_Inactive_Plugins_Log {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public function get_entries() {
-		$entries = get_site_option( self::OPTION, array() );
+		$entries = Mothball_Inactive_Plugins_Store::get_shared_option( self::OPTION, array() );
 		return is_array( $entries ) ? array_values( array_filter( $entries, 'is_array' ) ) : array();
 	}
 
@@ -129,8 +129,7 @@ class Mothball_Inactive_Plugins_Log {
 	 * @return void
 	 */
 	public function clear() {
-		delete_site_option( self::OPTION );
-		delete_option( self::OPTION );
+		Mothball_Inactive_Plugins_Store::delete_shared_option( self::OPTION );
 	}
 
 	/**
@@ -153,11 +152,7 @@ class Mothball_Inactive_Plugins_Log {
 	 * @return void
 	 */
 	private function save( $entries ) {
-		if ( is_multisite() ) {
-			update_site_option( self::OPTION, $entries );
-		} else {
-			update_option( self::OPTION, $entries, false );
-		}
+		Mothball_Inactive_Plugins_Store::update_shared_option( self::OPTION, $entries );
 	}
 
 	/**

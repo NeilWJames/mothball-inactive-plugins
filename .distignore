@@ -16,6 +16,7 @@
 /vendor
 
 *.bak
+.phpunit.result.cache
 composer.json
 composer.lock
 coverage.xml

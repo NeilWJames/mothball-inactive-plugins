@@ -114,7 +114,7 @@ class Mothball_Inactive_Plugins_Updates {
 	 * @return array{checked: int, signature: string, response: array<string, stdClass>}
 	 */
 	private function get_saved() {
-		$saved = get_site_option( self::OPTION, array() );
+		$saved = Mothball_Inactive_Plugins_Store::get_shared_option( self::OPTION, array() );
 		$saved = is_array( $saved ) ? $saved : array();
 		return array(
 			'checked'   => (int) ( $saved['checked'] ?? 0 ),
@@ -130,11 +130,7 @@ class Mothball_Inactive_Plugins_Updates {
 	 * @return void
 	 */
 	private function save( $saved ) {
-		if ( is_multisite() ) {
-			update_site_option( self::OPTION, $saved );
-		} else {
-			update_option( self::OPTION, $saved, false );
-		}
+		Mothball_Inactive_Plugins_Store::update_shared_option( self::OPTION, $saved );
 	}
 
 	/**

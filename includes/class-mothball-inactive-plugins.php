@@ -240,7 +240,7 @@ class Mothball_Inactive_Plugins {
 
 	/**
 	 * Row actions: Unarchive only for archived plugins; Archive added for inactive ones
-	 * (or a plain Non-archivable label when the plugin's folder holds another plugin).
+	 * (or a plain Non-archivable label when the plugin's folder holds another plugin or another plugin requires it).
 	 *
 	 * @param string[]             $actions     Action links.
 	 * @param string               $plugin_file Plugin basename.
@@ -276,8 +276,8 @@ class Mothball_Inactive_Plugins {
 				esc_attr( sprintf( _x( 'Archive %s', 'plugin', 'mothball-inactive-plugins' ), $plugin_data['Name'] ) ),
 				esc_html__( 'Archive', 'mothball-inactive-plugins' )
 			);
-		} elseif ( $this->is_shared_folder( $check ) ) {
-			// Its folder holds another plugin: say so, as plain text rather than a link.
+		} elseif ( $this->is_non_archivable( $check ) ) {
+			// Its folder holds another plugin, or another plugin requires it: say so, as plain text rather than a link.
 			// The reason is shown in the row's details line (see row_meta()), where everyone can read it.
 			$actions['mothball-inactive-plugins-non-archivable'] = '<span class="mothball-inactive-plugins-non-archivable">' . esc_html__( 'Non-archivable', 'mothball-inactive-plugins' ) . '</span>';
 		}
@@ -285,14 +285,16 @@ class Mothball_Inactive_Plugins {
 	}
 
 	/**
-	 * Whether an archive_check() result means the plugin's folder holds another plugin.
+	 * Whether an archive_check() result marks the plugin Non-archivable: its folder holds
+	 * another plugin, or another installed plugin requires it. Deactivating it would not help,
+	 * so the row says so rather than offering nothing.
 	 *
 	 * @param bool|WP_Error $check archive_check() result.
 	 * @phpstan-assert-if-true WP_Error $check
 	 * @return bool
 	 */
-	private function is_shared_folder( $check ) {
-		return is_wp_error( $check ) && 'mothball_inactive_plugins_shared' === $check->get_error_code();
+	private function is_non_archivable( $check ) {
+		return is_wp_error( $check ) && in_array( $check->get_error_code(), array( 'mothball_inactive_plugins_shared', 'mothball_inactive_plugins_required' ), true );
 	}
 
 	/**
@@ -341,11 +343,31 @@ class Mothball_Inactive_Plugins {
 			return $meta;
 		}
 
+		// Mothball Inactive Plugins' own row: while plugins are archived, say what deactivating or deleting it means for them.
+		if ( plugin_basename( MOTHBALL_INACTIVE_PLUGINS_FILE ) === $plugin_file && $this->is_managed_here() ) {
+			$count = count( $this->store->get_plugins() );
+			if ( $count ) {
+				$meta[] = '<span class="mothball-inactive-plugins-own-note">' . esc_html(
+					sprintf(
+						/* translators: %s: Number of archived plugins. */
+						_n(
+							'%s plugin is archived. If Mothball Inactive Plugins is deactivated or deleted, it is no longer listed but stays as a zip file in the archive folder in wp-content; reactivating or reinstalling Mothball Inactive Plugins lists it again. Unarchive it first if you want it back in the plugins folder.',
+							'%s plugins are archived. If Mothball Inactive Plugins is deactivated or deleted, they are no longer listed but stay as zip files in the archive folder in wp-content; reactivating or reinstalling Mothball Inactive Plugins lists them again. Unarchive any you want back in the plugins folder first.',
+							$count,
+							'mothball-inactive-plugins'
+						),
+						number_format_i18n( $count )
+					)
+				) . '</span>';
+			}
+			return $meta;
+		}
+
 		// A plugin marked Non-archivable (see action_links()): give the reason as visible text,
 		// so it can be read without a mouse, by keyboard, touch and screen-reader users alike.
 		if ( $this->is_managed_here() ) {
 			$check = $this->archive_check( $plugin_file, (string) $status );
-			if ( $this->is_shared_folder( $check ) ) {
+			if ( $this->is_non_archivable( $check ) ) {
 				$meta[] = '<span class="mothball-inactive-plugins-non-archivable-reason">' . esc_html(
 					sprintf(
 						/* translators: %s: Why the plugin cannot be archived. */

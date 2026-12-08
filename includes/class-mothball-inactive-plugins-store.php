@@ -75,6 +75,58 @@ class Mothball_Inactive_Plugins_Store {
 	private $site_active = null;
 
 	/**
+	 * On multisite: IDs of the networks each plugin is network-active on, once read in this request.
+	 *
+	 * @var array<string, int[]>|null
+	 */
+	private $network_active = null;
+
+	/**
+	 * Read one of Mothball Inactive Plugins' own options.
+	 *
+	 * On multisite they are kept on the main network: every network of an installation
+	 * shares the plugins folder, so they must all share one archive (folder, cache, updates
+	 * and log), whichever network's admin is looking. On a single site, an ordinary option.
+	 *
+	 * @param string $name          Option name.
+	 * @param mixed  $default_value Value if the option does not exist.
+	 * @return mixed
+	 */
+	public static function get_shared_option( $name, $default_value = false ) {
+		if ( is_multisite() ) {
+			return get_network_option( get_main_network_id(), $name, $default_value );
+		}
+		return get_option( $name, $default_value );
+	}
+
+	/**
+	 * Save one of Mothball Inactive Plugins' own options (see get_shared_option()); not autoloaded on a single site.
+	 *
+	 * @param string $name  Option name.
+	 * @param mixed  $value Value.
+	 * @return bool
+	 */
+	public static function update_shared_option( $name, $value ) {
+		if ( is_multisite() ) {
+			return update_network_option( get_main_network_id(), $name, $value );
+		}
+		return update_option( $name, $value, false );
+	}
+
+	/**
+	 * Delete one of Mothball Inactive Plugins' own options (see get_shared_option()).
+	 *
+	 * @param string $name Option name.
+	 * @return bool
+	 */
+	public static function delete_shared_option( $name ) {
+		if ( is_multisite() ) {
+			return delete_network_option( get_main_network_id(), $name );
+		}
+		return delete_option( $name );
+	}
+
+	/**
 	 * Archive folder name, relative to the content folder.
 	 *
 	 * The first call creates the name, `mothball-archive-` and 12 random letters
@@ -85,11 +137,11 @@ class Mothball_Inactive_Plugins_Store {
 	 * @return string
 	 */
 	public function get_folder() {
-		$stored = get_site_option( self::FOLDER_OPTION, '' );
+		$stored = self::get_shared_option( self::FOLDER_OPTION, '' );
 		$stored = is_string( $stored ) ? self::clean_folder( $stored ) : '';
 		if ( '' === $stored ) {
 			$stored = self::DEFAULT_FOLDER . '-' . strtolower( wp_generate_password( 12, false ) );
-			update_site_option( self::FOLDER_OPTION, $stored );
+			self::update_shared_option( self::FOLDER_OPTION, $stored );
 		}
 
 		/**
@@ -220,33 +272,25 @@ class Mothball_Inactive_Plugins_Store {
 	}
 
 	/**
-	 * Whether Mothball Inactive Plugins can be uninstalled: only when no plugins are archived.
+	 * Uninstall: remove Mothball Inactive Plugins' cached data and its log, unless plugins are archived.
 	 *
-	 * Once Mothball Inactive Plugins is gone, nothing shows the archived plugins any more, so they
-	 * must be unarchived first. Called from uninstall.php.
+	 * Deleting Mothball Inactive Plugins is never refused. While plugins are archived they stay
+	 * as zips in the archive folder, and everything else is kept too (header cache, updates,
+	 * log), so reinstalling it lists them again exactly as before. Its row on the Plugins screen
+	 * says so while it is active (see Mothball_Inactive_Plugins::row_meta()). The archive folder
+	 * and its name option are always kept. Called from uninstall.php.
 	 *
-	 * @return true|WP_Error Error with a plain-text message (plugin names unescaped).
+	 * @return bool Whether the data was removed (false: plugins are archived, so it was kept).
 	 */
-	public function uninstall_check() {
-		$plugins = $this->get_plugins();
-		if ( ! $plugins ) {
-			return true;
+	public function uninstall() {
+		if ( $this->get_plugins() ) {
+			return false;
 		}
-		$names = array_map( fn( $plugin ) => '' !== ( $plugin['data']['Name'] ?? '' ) ? $plugin['data']['Name'] : $plugin['file'], $plugins );
-		return new WP_Error(
-			'mothball_inactive_plugins_not_empty',
-			sprintf(
-				/* translators: 1: Number of archived plugins, 2: Comma-separated plugin names. */
-				_n(
-					'Mothball Inactive Plugins cannot be deleted while %1$s plugin is archived (%2$s). Unarchive it first, then delete Mothball Inactive Plugins.',
-					'Mothball Inactive Plugins cannot be deleted while %1$s plugins are archived (%2$s). Unarchive them first, then delete Mothball Inactive Plugins.',
-					count( $plugins ),
-					'mothball-inactive-plugins'
-				),
-				number_format_i18n( count( $plugins ) ),
-				implode( ', ', $names )
-			)
-		);
+		foreach ( array( self::CACHE_OPTION, 'mothball_inactive_plugins_updates', 'mothball_inactive_plugins_log' ) as $option ) {
+			self::delete_shared_option( $option );
+		}
+		$this->reset();
+		return true;
 	}
 
 	/**
@@ -255,8 +299,9 @@ class Mothball_Inactive_Plugins_Store {
 	 * @return void
 	 */
 	public function reset() {
-		$this->plugins     = null;
-		$this->site_active = null;
+		$this->plugins        = null;
+		$this->site_active    = null;
+		$this->network_active = null;
 	}
 
 	/**
@@ -283,7 +328,7 @@ class Mothball_Inactive_Plugins_Store {
 	 * @return void
 	 */
 	public function sync() {
-		$cache = get_site_option( self::CACHE_OPTION, array() );
+		$cache = self::get_shared_option( self::CACHE_OPTION, array() );
 		$cache = is_array( $cache ) ? $cache : array();
 
 		// Index the cache by zip name.
@@ -363,17 +408,13 @@ class Mothball_Inactive_Plugins_Store {
 	}
 
 	/**
-	 * Save the header cache (not autoloaded on a single site).
+	 * Save the header cache.
 	 *
 	 * @param array<string, array<string, mixed>> $plugins Cache entries.
 	 * @return void
 	 */
 	private function save_cache( $plugins ) {
-		if ( is_multisite() ) {
-			update_site_option( self::CACHE_OPTION, $plugins );
-		} else {
-			update_option( self::CACHE_OPTION, $plugins, false );
-		}
+		self::update_shared_option( self::CACHE_OPTION, $plugins );
 	}
 
 	/**
@@ -624,15 +665,41 @@ class Mothball_Inactive_Plugins_Store {
 		if ( is_plugin_active( $plugin_file ) || is_plugin_active_for_network( $plugin_file ) ) {
 			return new WP_Error( 'mothball_inactive_plugins_active', __( 'Only inactive plugins can be archived. Deactivate it first.', 'mothball-inactive-plugins' ) );
 		}
-		// is_plugin_active() only knows the current site: a plugin can be active on any other site of the network.
+		// is_plugin_active_for_network() only knows the current network. On a multi-network installation
+		// every network shares the plugins folder, so the plugin can be network-active on another one.
+		$networks = count( $this->active_on_networks( $plugin_file ) );
+		if ( $networks ) {
+			return new WP_Error(
+				'mothball_inactive_plugins_active_network',
+				sprintf(
+					/* translators: %d: Number of networks. */
+					_n( 'Only inactive plugins can be archived. It is network-active on %d other network: deactivate it there first.', 'Only inactive plugins can be archived. It is network-active on %d other networks: deactivate it there first.', $networks, 'mothball-inactive-plugins' ),
+					$networks
+				)
+			);
+		}
+		// is_plugin_active() only knows the current site: the plugin can be active on any other site, of any network.
 		$sites = count( $this->active_on_sites( $plugin_file ) );
 		if ( $sites ) {
 			return new WP_Error(
 				'mothball_inactive_plugins_active_site',
 				sprintf(
 					/* translators: %d: Number of sites. */
-					_n( 'Only inactive plugins can be archived. It is active on %d site of the network: deactivate it there first.', 'Only inactive plugins can be archived. It is active on %d sites of the network: deactivate it there first.', $sites, 'mothball-inactive-plugins' ),
+					_n( 'Only inactive plugins can be archived. It is active on %d site: deactivate it there first.', 'Only inactive plugins can be archived. It is active on %d sites: deactivate it there first.', $sites, 'mothball-inactive-plugins' ),
 					$sites
+				)
+			);
+		}
+		// Archiving removes the plugin's files, as core's Delete does, and core does not offer Delete
+		// for a plugin that another installed plugin requires (Plugin Dependencies, WP 6.5).
+		$dependents = $this->dependents( $plugin_file, $plugins );
+		if ( $dependents ) {
+			return new WP_Error(
+				'mothball_inactive_plugins_required',
+				sprintf(
+					/* translators: %s: Comma-separated list of plugin names. */
+					__( 'It is required by %s, so it is not archived.', 'mothball-inactive-plugins' ),
+					implode( ', ', $dependents )
 				)
 			);
 		}
@@ -653,6 +720,38 @@ class Mothball_Inactive_Plugins_Store {
 			);
 		}
 		return true;
+	}
+
+	/**
+	 * Names of the other installed plugins that require a plugin (their Requires Plugins header).
+	 *
+	 * Read from the headers as core's WP_Plugin_Dependencies does (same slugs, same
+	 * `wp_plugin_dependencies_slug` filter), without its WordPress.org API lookups.
+	 * Archived plugins are not installed, so they don't count.
+	 *
+	 * @param string                              $plugin_file Plugin basename.
+	 * @param array<string, array<string, mixed>> $installed   get_plugins().
+	 * @return string[]
+	 */
+	private function dependents( $plugin_file, $installed ) {
+		$slug  = 'hello.php' === $plugin_file ? 'hello-dolly' : self::get_slug( $plugin_file );
+		$names = array();
+		foreach ( $installed as $file => $data ) {
+			$requires = (string) ( $data['RequiresPlugins'] ?? '' );
+			if ( $file === $plugin_file || '' === $requires ) {
+				continue;
+			}
+			foreach ( explode( ',', $requires ) as $required ) {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, applied as core applies it.
+				$required = (string) apply_filters( 'wp_plugin_dependencies_slug', trim( $required ) );
+				if ( $required === $slug && preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $required ) ) {
+					$names[] = '' !== (string) ( $data['Name'] ?? '' ) ? (string) $data['Name'] : (string) $file;
+					break;
+				}
+			}
+		}
+		sort( $names );
+		return $names;
 	}
 
 	/**
@@ -678,8 +777,9 @@ class Mothball_Inactive_Plugins_Store {
 	}
 
 	/**
-	 * On multisite, the IDs of the network's sites a plugin is active on (empty on a single site).
+	 * On multisite, the IDs of the sites a plugin is active on, in every network (empty on a single site).
 	 *
+	 * All the networks of an installation share one plugins folder, so a site of any network counts.
 	 * Every site's `active_plugins` is read once per request (Archive links are shown for every row).
 	 *
 	 * @param string $plugin_file Plugin basename.
@@ -691,20 +791,57 @@ class Mothball_Inactive_Plugins_Store {
 		}
 		if ( null === $this->site_active ) {
 			$this->site_active = array();
-			$site_ids          = get_sites(
+			// No network_id: sites of every network.
+			$site_ids = get_sites(
 				array(
-					'fields'     => 'ids',
-					'number'     => 0,
-					'network_id' => get_current_network_id(),
+					'fields' => 'ids',
+					'number' => 0,
 				)
 			);
 			foreach ( $site_ids as $site_id ) {
-				foreach ( (array) get_blog_option( $site_id, 'active_plugins', array() ) as $file ) {
-					$this->site_active[ $file ][] = (int) $site_id;
+				foreach ( (array) get_blog_option( (int) $site_id, 'active_plugins', array() ) as $file ) {
+					$this->site_active[ (string) $file ][] = (int) $site_id;
 				}
 			}
 		}
 		return $this->site_active[ $plugin_file ] ?? array();
+	}
+
+	/**
+	 * On multisite, the IDs of the other networks a plugin is network-active on (empty on a single site
+	 * or a single network).
+	 *
+	 * The current network is left to is_plugin_active_for_network(). Each network's
+	 * `active_sitewide_plugins` is read once per request.
+	 *
+	 * @param string $plugin_file Plugin basename.
+	 * @return int[]
+	 */
+	public function active_on_networks( $plugin_file ) {
+		if ( ! is_multisite() ) {
+			return array();
+		}
+		if ( null === $this->network_active ) {
+			$this->network_active = array();
+			$current              = get_current_network_id();
+			$network_ids          = get_networks(
+				array(
+					'fields' => 'ids',
+					'number' => 0,
+				)
+			);
+			// get_networks() returns a count only when asked for one ('count' => true).
+			foreach ( is_array( $network_ids ) ? $network_ids : array() as $network_id ) {
+				$network_id = (int) $network_id;
+				if ( $current === $network_id ) {
+					continue;
+				}
+				foreach ( array_keys( (array) get_network_option( $network_id, 'active_sitewide_plugins', array() ) ) as $file ) {
+					$this->network_active[ (string) $file ][] = $network_id;
+				}
+			}
+		}
+		return $this->network_active[ $plugin_file ] ?? array();
 	}
 
 	/**

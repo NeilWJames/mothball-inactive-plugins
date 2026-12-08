@@ -150,7 +150,7 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 	}
 
 	/**
-	 * On multisite, a plugin active on any site of the network is not archived.
+	 * On multisite, a plugin active on any other site is not archived.
 	 *
 	 * @return void
 	 */
@@ -167,13 +167,119 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'mothball_inactive_plugins_active_site', $result->get_error_code() );
-		$this->assertStringContainsString( '1 site of the network', $result->get_error_message() );
+		$this->assertStringContainsString( 'active on 1 site:', $result->get_error_message() );
 		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
 		$this->assertFileDoesNotExist( $this->archive_dir . '/mip-test-subsite.zip' );
 
 		update_blog_option( $site_id, 'active_plugins', array() );
 		$this->mip->store->reset();
 		$this->assertTrue( $this->mip->store->archive( $file ), 'Once deactivated there, it can be archived.' );
+	}
+
+	/**
+	 * On a multi-network installation, a plugin network-active on another network, or active on
+	 * a site of another network, is not archived: all networks share the plugins folder.
+	 *
+	 * @return void
+	 */
+	public function test_archive_refuses_plugin_active_on_another_network() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$file       = $this->make_plugin( 'mip-test-network' );
+		$network_id = self::factory()->network->create( array( 'domain' => 'mip-other.example.org' ) );
+
+		// Network-active on the other network.
+		update_network_option( $network_id, 'active_sitewide_plugins', array( $file => time() ) );
+		$this->assertFalse( is_plugin_active_for_network( $file ), 'Not network-active on the current network.' );
+		$this->assertSame( array( $network_id ), $this->mip->store->active_on_networks( $file ) );
+		$result = $this->mip->store->archive( $file );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'mothball_inactive_plugins_active_network', $result->get_error_code() );
+		$this->assertStringContainsString( '1 other network', $result->get_error_message() );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
+		$this->assertFileDoesNotExist( $this->archive_dir . '/mip-test-network.zip' );
+
+		// Active on a site of the other network.
+		update_network_option( $network_id, 'active_sitewide_plugins', array() );
+		$site_id = self::factory()->blog->create( array( 'network_id' => $network_id ) );
+		update_blog_option( $site_id, 'active_plugins', array( $file ) );
+		$this->mip->store->reset();
+
+		$this->assertSame( array(), $this->mip->store->active_on_networks( $file ) );
+		$this->assertSame( array( $site_id ), $this->mip->store->active_on_sites( $file ) );
+		$result = $this->mip->store->archive( $file );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'mothball_inactive_plugins_active_site', $result->get_error_code() );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
+
+		update_blog_option( $site_id, 'active_plugins', array() );
+		$this->mip->store->reset();
+		$this->assertTrue( $this->mip->store->archive( $file ), 'Once inactive everywhere, it can be archived.' );
+	}
+
+	/**
+	 * A plugin that another installed plugin requires (Requires Plugins, WP 6.5) is not archived,
+	 * as core does not offer to delete it. Once the plugin that needs it is archived, it can be.
+	 *
+	 * @return void
+	 */
+	public function test_archive_refuses_plugin_required_by_another() {
+		$file   = $this->make_plugin( 'mip-test-dep' );
+		$needs  = $this->make_plugin( 'mip-test-needs', '1.0', false, array( 'Requires Plugins' => 'some-other-plugin, mip-test-dep' ) );
+		$result = $this->mip->store->archive( $file );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'mothball_inactive_plugins_required', $result->get_error_code() );
+		$this->assertStringContainsString( 'Test mip-test-needs', $result->get_error_message() );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $file );
+		$this->assertFileDoesNotExist( $this->archive_dir . '/mip-test-dep.zip' );
+
+		// Core's wp_plugin_dependencies_slug filter is applied, as core applies it.
+		add_filter( 'wp_plugin_dependencies_slug', fn( $slug ) => 'mip-test-dep' === $slug ? 'mip-test-dep-premium' : $slug );
+		$this->assertTrue( true === $this->mip->store->check_archivable( $file ), 'Filtered to another slug: not required.' );
+		remove_all_filters( 'wp_plugin_dependencies_slug' );
+
+		$this->assertTrue( $this->mip->store->archive( $needs ) );
+		$this->assertTrue( $this->mip->store->archive( $file ), 'An archived plugin requires nothing.' );
+	}
+
+	/**
+	 * On a multi-network installation every network sees the same archive (folder name, cache):
+	 * all networks share the plugins folder.
+	 *
+	 * @return void
+	 */
+	public function test_archive_shared_by_all_networks() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$file = $this->make_plugin( 'mip-test-shared' );
+		$this->assertTrue( $this->mip->store->archive( $file ) );
+		// The stored (random) name; the tests' own folder comes from a filter on top of it.
+		$folder = get_site_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION );
+		$this->assertIsString( $folder );
+
+		$main       = get_main_network_id();
+		$network_id = self::factory()->network->create( array( 'domain' => 'mip-shared.example.org' ) );
+		$saved      = $GLOBALS['current_site'];
+		// Look from the other network.
+		$GLOBALS['current_site'] = WP_Network::get_instance( $network_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the test switches network; restored below.
+		try {
+			$this->assertSame( $network_id, get_current_network_id() );
+			$this->assertSame( $main, get_main_network_id() );
+			$store = new Mothball_Inactive_Plugins_Store();
+
+			$this->assertSame( $this->archive_dir, $store->get_dir() );
+			$this->assertFalse( get_site_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION ), 'No folder name of its own.' );
+			$this->assertSame( $folder, Mothball_Inactive_Plugins_Store::get_shared_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION ), 'The same stored folder name.' );
+			$this->assertArrayHasKey( $file, $store->get_plugins(), 'The archived plugin is listed.' );
+			$this->assertArrayHasKey( $file, get_network_option( $main, Mothball_Inactive_Plugins_Store::CACHE_OPTION ) );
+		} finally {
+			$GLOBALS['current_site'] = $saved; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- restored.
+		}
 	}
 
 	/**
@@ -359,24 +465,33 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 	}
 
 	/**
-	 * Uninstalling is refused while plugins are archived, and allowed once the archive is empty.
+	 * Uninstalling is never refused: with plugins archived all data is kept (so a reinstall lists
+	 * them again); with the archive empty the cache, updates and log are removed. The folder name is always kept.
 	 *
 	 * @return void
 	 */
-	public function test_uninstall_check() {
-		$this->assertTrue( $this->mip->store->uninstall_check() );
-
+	public function test_uninstall_keeps_data_while_archived() {
 		$file = $this->make_plugin( 'mip-test-keep' );
 		$this->mip->store->archive( $file );
+		$this->mip->log->add( 'archive', $file, 'Test mip-test-keep', '1.0' );
+		Mothball_Inactive_Plugins_Store::update_shared_option( Mothball_Inactive_Plugins_Updates::OPTION, array( 'checked' => 1 ) );
+		Mothball_Inactive_Plugins_Store::update_shared_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION, 'mothball-archive-keepthisname' );
 		$this->mip->store->reset();
-		$result = $this->mip->store->uninstall_check();
-		$this->assertWPError( $result );
-		$this->assertSame( 'mothball_inactive_plugins_not_empty', $result->get_error_code() );
-		$this->assertStringContainsString( 'Test mip-test-keep', $result->get_error_message() );
+
+		$this->assertFalse( $this->mip->store->uninstall(), 'Kept while plugins are archived.' );
+		$this->assertArrayHasKey( $file, Mothball_Inactive_Plugins_Store::get_shared_option( Mothball_Inactive_Plugins_Store::CACHE_OPTION ) );
+		$this->assertNotFalse( Mothball_Inactive_Plugins_Store::get_shared_option( Mothball_Inactive_Plugins_Updates::OPTION ) );
+		$this->assertNotEmpty( $this->mip->log->get_entries() );
+		$this->assertFileExists( $this->archive_dir . '/mip-test-keep.zip' );
 
 		$this->mip->store->unarchive( $file );
 		$this->mip->store->reset();
-		$this->assertTrue( $this->mip->store->uninstall_check() );
+		$this->assertTrue( $this->mip->store->uninstall(), 'Removed once the archive is empty.' );
+		foreach ( array( Mothball_Inactive_Plugins_Store::CACHE_OPTION, Mothball_Inactive_Plugins_Updates::OPTION, Mothball_Inactive_Plugins_Log::OPTION ) as $option ) {
+			$this->assertFalse( Mothball_Inactive_Plugins_Store::get_shared_option( $option ), $option );
+		}
+		$this->assertSame( 'mothball-archive-keepthisname', Mothball_Inactive_Plugins_Store::get_shared_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION ), 'The folder name is kept.' );
+		Mothball_Inactive_Plugins_Store::delete_shared_option( Mothball_Inactive_Plugins_Store::FOLDER_OPTION );
 	}
 
 	/**

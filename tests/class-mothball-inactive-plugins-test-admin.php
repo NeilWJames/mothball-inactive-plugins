@@ -158,6 +158,41 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 	}
 
 	/**
+	 * A plugin that another installed plugin requires (Requires Plugins) gets the Non-archivable label, with the reason.
+	 *
+	 * @return void
+	 */
+	public function test_non_archivable_when_required() {
+		$file = $this->make_plugin( 'mip-test-dep' );
+		$this->make_plugin( 'mip-test-needs', '1.0', false, array( 'Requires Plugins' => 'mip-test-dep' ) );
+		$actions = $this->mip->action_links( array( 'activate' => 'x' ), $file, array( 'Name' => 'Test' ), 'all' );
+
+		$this->assertArrayNotHasKey( 'mothball-inactive-plugins-archive', $actions );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-non-archivable', $actions );
+		$meta = $this->mip->row_meta( array( 'Version 1.0' ), $file, array(), 'all' );
+		$this->assertStringContainsString( 'Non-archivable: It is required by Test mip-test-needs, so it is not archived.', $meta[1] );
+	}
+
+	/**
+	 * Mothball Inactive Plugins' own row says, while plugins are archived, what deactivating or deleting it means for them.
+	 *
+	 * @return void
+	 */
+	public function test_own_row_note_while_archived() {
+		$self = plugin_basename( MOTHBALL_INACTIVE_PLUGINS_FILE );
+		$this->assertSame( array( 'Version 1.0' ), $this->mip->row_meta( array( 'Version 1.0' ), $self, array(), 'all' ), 'Nothing archived: no note.' );
+
+		$this->assertTrue( $this->mip->store->archive( $this->make_plugin( 'mip-test-note-a' ) ) );
+		$meta = $this->mip->row_meta( array( 'Version 1.0' ), $self, array(), 'all' );
+		$this->assertCount( 2, $meta );
+		$this->assertStringContainsString( '1 plugin is archived.', $meta[1] );
+		$this->assertStringContainsString( 'stays as a zip file in the archive folder', $meta[1] );
+
+		$this->assertTrue( $this->mip->store->archive( $this->make_plugin( 'mip-test-note-b' ) ) );
+		$this->assertStringContainsString( '2 plugins are archived.', $this->mip->row_meta( array(), $self, array(), 'all' )[0] );
+	}
+
+	/**
 	 * Users who cannot install plugins get no actions.
 	 *
 	 * @return void
