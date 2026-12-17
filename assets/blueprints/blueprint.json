@@ -1,0 +1,54 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"meta": {
+		"title": "Mothball Inactive Plugins",
+		"description": "Mothball Inactive Plugins with Classic Editor archived and Query Monitor inactive, ready to archive.",
+		"author": "nwjames",
+		"categories": [ "plugins" ]
+	},
+	"landingPage": "/wp-admin/plugins.php",
+	"preferredVersions": {
+		"php": "8.3",
+		"wp": "latest"
+	},
+	"features": {
+		"networking": true
+	},
+	"login": true,
+	"steps": [
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "mothball-inactive-plugins"
+			},
+			"options": {
+				"activate": true
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "classic-editor"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "query-monitor"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php define( 'WP_ADMIN', true ); require_once '/wordpress/wp-load.php'; $store = new Mothball_Inactive_Plugins_Store(); $store->archive( 'classic-editor/classic-editor.php' );"
+		}
+	]
+}

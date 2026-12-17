@@ -3,9 +3,9 @@
 Contributors: nwjames
 Tags: plugins, archive, inactive plugins, security, site health
 Requires at least: 6.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.2.1
+Stable tag: 0.5
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -16,6 +16,8 @@ Keep inactive plugins out of the plugins folder: archive them as zip files, put 
 Every plugin in the plugins folder is code a web request can reach, active or not, and Site Health recommends removing inactive plugins for that reason. But some inactive plugins are worth keeping: one used a few times a year, a tool kept for emergencies, or one waiting to be tried.
 
 Mothball Inactive Plugins moves those plugins out of the plugins folder into an archive folder in `wp-content` (named `mothball-archive-` and random letters and digits, so its address cannot be guessed), each stored as a zip file. There is no PHP from them on disk to run, but they are still listed and still updated.
+
+While a plugin is archived, WordPress does not load it, scan it or count it as installed, so it takes no server resources and there is none of its code for a web request to reach. You are still told when a new version is available, along with WordPress's own updates, so you can choose to update it while it stays archived and have it up to date whenever you unarchive it.
 
 It does just two things, both on your own server:
 
@@ -113,12 +115,12 @@ With nothing archived, deleting it removes its cached data and its log. The arch
 
 == Changelog ==
 
-= 0.2.1 =
+= 0.5 (2026-12-17) =
 
 * Initial release.
 
 == Upgrade Notice ==
 
-= 0.2.1 =
+= 0.5 =
 
 Initial release.

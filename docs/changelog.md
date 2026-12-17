@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 0.2.1
+## Version 0.5 (2026-12-17)
 
 ### Changes
 
@@ -29,3 +29,4 @@
 * DEV: Filters `mothball_inactive_plugins_folder`, `mothball_inactive_plugins_updates`; actions `mothball_inactive_plugins_archived`, `mothball_inactive_plugins_unarchived`, `mothball_inactive_plugins_found`, `mothball_inactive_plugins_missing`.
 * DEV: Plugin header licence matches the readme (GPLv3 or later); `.phpunit.result.cache` is not shipped.
 * DEV: PHPUnit tests (single site and multisite), phpcs, PHPStan (level 8; tests level 6), GitHub workflows (CI, Generate POT file).
+* DEV: WordPress Playground blueprint (`assets/blueprints/blueprint.json`) for the Live Preview on WordPress.org: installs Mothball Inactive Plugins with one plugin archived and one inactive, and opens the Plugins screen.

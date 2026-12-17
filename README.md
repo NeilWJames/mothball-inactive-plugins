@@ -20,6 +20,8 @@ Mothball Inactive Plugins runs entirely on the web server, and does just two fil
 
 Nothing is downloaded to or uploaded from your browser, and archived zips never leave the server. The only network use is checking WordPress.org for updates to archived plugins, and downloading an update when you choose **Update now**, as WordPress does for installed plugins.
 
+While a plugin is archived, WordPress doesn't load it, scan it or count it as installed, so it takes no server resources. You are still told when a new version is available, along with WordPress's own updates, so you can update it while it stays archived and have it up to date whenever you unarchive it.
+
 ## Key features
 
 - **Archive** an inactive plugin: it becomes `<folder>.zip` in the archive folder. No PHP from it is left on disk.
