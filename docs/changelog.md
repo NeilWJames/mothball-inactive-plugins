@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 0.6 (2026-12-28)
+
+### Changes
+
+* NEW: A warning under a plugin's row on the Plugins screen, installed or archived, when it has been closed on WordPress.org, with the date and the reason if WordPress.org gives them (if not, it says that it could be a security issue). Closed plugins get no updates, so until now one looked up to date. A new Site Health test lists the archived ones.
+* NEW: An installed plugin that is closed on WordPress.org is not archived: it is marked Non-archivable, with the reason.
+* FIX: When WordPress.org could not be reached, updates already found for archived plugins disappeared until the next good check, up to 12 hours later. They are now kept, and the check is tried again after an hour (after a minute on Dashboard → Updates).
+* FIX: A plugin that WordPress is not allowed to remove (its files belong to another user on the server, for example) is refused before anything is archived. It was archived but left in the plugins folder as well.
+* DEV: PHPStan on the tests: the ignored rule's identifier follows `szepeviktor/phpstan-wordpress` 2.0.6, now the lowest version (run `composer update`).
+
 ## Version 0.5 (2026-12-17)
 
 ### Changes

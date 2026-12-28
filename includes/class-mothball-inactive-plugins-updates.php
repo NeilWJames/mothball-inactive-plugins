@@ -16,6 +16,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `wp_update_plugins` event and when the Plugins or Updates screen loads, with
  * the same intervals core uses. Core's own update data is never changed:
  * results are kept in this plugin's option and only added to the Updates counts.
+ *
+ * Plugins that WordPress.org's answer does not mention are then looked up in its plugin
+ * directory, to find those that have been closed there: archived ones from this plugin's
+ * own check, installed ones from the answer core has saved (read only, no second check).
  */
 class Mothball_Inactive_Plugins_Updates {
 
@@ -38,6 +42,21 @@ class Mothball_Inactive_Plugins_Updates {
 	 * WordPress.org update API.
 	 */
 	const API_URL = 'https://api.wordpress.org/plugins/update-check/1.1/';
+
+	/**
+	 * WordPress.org plugin information API.
+	 */
+	const INFO_URL = 'https://api.wordpress.org/plugins/info/1.2/';
+
+	/**
+	 * Time before trying again after WordPress.org could not be reached (the Updates screen tries sooner).
+	 */
+	const RETRY_INTERVAL = HOUR_IN_SECONDS;
+
+	/**
+	 * Time a plugin directory lookup stays current.
+	 */
+	const LOOKUP_INTERVAL = DAY_IN_SECONDS;
 
 	/**
 	 * The archive.
@@ -68,6 +87,7 @@ class Mothball_Inactive_Plugins_Updates {
 	 */
 	public function scheduled_check() {
 		$this->maybe_check( self::CHECK_INTERVAL );
+		$this->look_up_unlisted();
 	}
 
 	/**
@@ -77,19 +97,25 @@ class Mothball_Inactive_Plugins_Updates {
 	 */
 	public function updates_screen_check() {
 		$this->maybe_check( self::UPDATES_SCREEN_INTERVAL );
+		$this->look_up_unlisted();
 	}
 
 	/**
 	 * Check, unless the same archived plugins were checked less than $max_age ago.
 	 *
-	 * A change in the archived plugins or their versions always triggers a check.
+	 * A change in the archived plugins or their versions triggers a check, unless the
+	 * last check failed a short time ago (so an unreachable WordPress.org does not slow every screen).
 	 *
 	 * @param int $max_age Seconds a check stays current.
 	 * @return void
 	 */
 	public function maybe_check( $max_age = self::CHECK_INTERVAL ) {
 		$saved = $this->get_saved();
-		if ( $saved['signature'] === $this->signature() && time() - $saved['checked'] < $max_age ) {
+		if ( $saved['failed'] ) {
+			if ( time() - $saved['failed'] < min( $max_age, self::RETRY_INTERVAL ) ) {
+				return;
+			}
+		} elseif ( $saved['signature'] === $this->signature() && time() - $saved['checked'] < $max_age ) {
 			return;
 		}
 		$this->check();
@@ -109,24 +135,30 @@ class Mothball_Inactive_Plugins_Updates {
 	}
 
 	/**
-	 * Saved check: 'checked' (time), 'signature', 'response' (updates by plugin basename).
+	 * Saved check: 'checked' (time of the last good check), 'failed' (time of a failed check since then, or 0),
+	 * 'signature', 'response' (updates by plugin basename), 'unlisted' (basenames WordPress.org's answer did not
+	 * mention), 'lookups' (what the plugin directory says about those) and 'lookup_failed' (time, or 0).
 	 *
-	 * @return array{checked: int, signature: string, response: array<string, stdClass>}
+	 * @return array{checked: int, failed: int, signature: string, response: array<string, stdClass>, unlisted: string[], lookups: array<string, array<string, mixed>>, lookup_failed: int}
 	 */
 	private function get_saved() {
 		$saved = Mothball_Inactive_Plugins_Store::get_shared_option( self::OPTION, array() );
 		$saved = is_array( $saved ) ? $saved : array();
 		return array(
-			'checked'   => (int) ( $saved['checked'] ?? 0 ),
-			'signature' => (string) ( $saved['signature'] ?? '' ),
-			'response'  => is_array( $saved['response'] ?? null ) ? $saved['response'] : array(),
+			'checked'       => (int) ( $saved['checked'] ?? 0 ),
+			'failed'        => (int) ( $saved['failed'] ?? 0 ),
+			'signature'     => (string) ( $saved['signature'] ?? '' ),
+			'response'      => is_array( $saved['response'] ?? null ) ? $saved['response'] : array(),
+			'unlisted'      => is_array( $saved['unlisted'] ?? null ) ? $saved['unlisted'] : array(),
+			'lookups'       => is_array( $saved['lookups'] ?? null ) ? $saved['lookups'] : array(),
+			'lookup_failed' => (int) ( $saved['lookup_failed'] ?? 0 ),
 		);
 	}
 
 	/**
 	 * Save the check result.
 	 *
-	 * @param array{checked: int, signature: string, response: array<string, stdClass>} $saved As get_saved().
+	 * @param array{checked: int, failed: int, signature: string, response: array<string, stdClass>, unlisted: string[], lookups: array<string, array<string, mixed>>, lookup_failed: int} $saved As get_saved().
 	 * @return void
 	 */
 	private function save( $saved ) {
@@ -140,26 +172,33 @@ class Mothball_Inactive_Plugins_Updates {
 	 * from it: a plugin whose Update URI names another host is left out (as core
 	 * leaves it out of its own WordPress.org check) and gets no update while archived.
 	 *
+	 * If WordPress.org can't be reached, or its answer can't be read, what the last good
+	 * check found is kept, as core does.
+	 *
 	 * @return void
 	 */
 	public function check() {
 		$archived = $this->store->get_plugins();
+		$saved    = $this->get_saved();
 		$response = array();
+		$unlisted = array();
 
 		$wporg = array();
 		foreach ( $archived as $file => $entry ) {
-			$data     = $entry['data'];
-			$hostname = '';
-			if ( ! empty( $data['UpdateURI'] ) ) {
-				$hostname = (string) wp_parse_url( sanitize_url( $data['UpdateURI'] ), PHP_URL_HOST );
-			}
-			if ( '' === $hostname || in_array( $hostname, array( 'wordpress.org', 'w.org' ), true ) ) {
-				$wporg[ $file ] = $data;
+			if ( self::is_wporg_plugin( $entry['data'] ) ) {
+				$wporg[ $file ] = $entry['data'];
 			}
 		}
 
 		if ( $wporg ) {
-			$response = $this->ask_wporg( $wporg, array( get_user_locale() ) );
+			$answer = $this->ask_wporg( $wporg, array( get_user_locale() ) );
+			if ( null === $answer ) {
+				$saved['failed'] = time();
+				$this->save( $saved );
+				return;
+			}
+			$response = $answer['updates'];
+			$unlisted = $answer['unlisted'];
 		}
 
 		/**
@@ -170,13 +209,27 @@ class Mothball_Inactive_Plugins_Updates {
 		 */
 		$response = (array) apply_filters( 'mothball_inactive_plugins_updates', $response, $archived );
 
-		$this->save(
-			array(
-				'checked'   => time(),
-				'signature' => $this->signature(),
-				'response'  => $response,
-			)
-		);
+		$saved['checked']   = time();
+		$saved['failed']    = 0;
+		$saved['signature'] = $this->signature();
+		$saved['response']  = $response;
+		$saved['unlisted']  = $unlisted;
+		$saved['lookups']   = array_intersect_key( $saved['lookups'], array_flip( $unlisted ) + self::installed() );
+		$this->save( $saved );
+	}
+
+	/**
+	 * Whether a plugin's headers leave its updates to WordPress.org: no Update URI, or one of WordPress.org's.
+	 *
+	 * @param array<string, mixed> $data Plugin headers.
+	 * @return bool
+	 */
+	private static function is_wporg_plugin( $data ) {
+		if ( empty( $data['UpdateURI'] ) ) {
+			return true;
+		}
+		$hostname = (string) wp_parse_url( sanitize_url( $data['UpdateURI'] ), PHP_URL_HOST );
+		return in_array( $hostname, array( '', 'wordpress.org', 'w.org' ), true );
 	}
 
 	/**
@@ -184,7 +237,7 @@ class Mothball_Inactive_Plugins_Updates {
 	 *
 	 * @param array<string, array<string, mixed>> $plugins Plugin headers keyed by basename.
 	 * @param string[]                            $locales Locales.
-	 * @return stdClass[] Updates keyed by basename.
+	 * @return array{updates: array<string, stdClass>, unlisted: string[]}|null Updates keyed by basename, and the plugins the answer does not mention; null if there is no usable answer.
 	 */
 	private function ask_wporg( $plugins, $locales ) {
 		$args = array(
@@ -205,11 +258,11 @@ class Mothball_Inactive_Plugins_Updates {
 
 		$raw = wp_remote_post( self::API_URL, $args );
 		if ( is_wp_error( $raw ) || 200 !== wp_remote_retrieve_response_code( $raw ) ) {
-			return array();
+			return null;
 		}
 		$body = json_decode( wp_remote_retrieve_body( $raw ), true );
-		if ( ! is_array( $body ) || empty( $body['plugins'] ) || ! is_array( $body['plugins'] ) ) {
-			return array();
+		if ( ! is_array( $body ) || ! is_array( $body['plugins'] ?? null ) ) {
+			return null;
 		}
 
 		$updates = array();
@@ -218,7 +271,308 @@ class Mothball_Inactive_Plugins_Updates {
 				$updates[ $file ] = (object) $update;
 			}
 		}
-		return $updates;
+
+		// A plugin WordPress.org has is in 'plugins' or in 'no_update'; one in neither is closed, or was never there.
+		$unlisted = array();
+		if ( is_array( $body['no_update'] ?? null ) ) {
+			$unlisted = array_keys( array_diff_key( $plugins, $body['plugins'], $body['no_update'] ) );
+		}
+		return array(
+			'updates'  => $updates,
+			'unlisted' => $unlisted,
+		);
+	}
+
+	/**
+	 * Look up in the plugin directory the plugins WordPress.org's update answer did not mention:
+	 * archived ones first, then installed ones.
+	 *
+	 * Each is looked up once a day, a few at a time so that no screen waits long: the rest
+	 * follow at the next event. A failure stops the run, changes nothing already known and is
+	 * never taken to mean that a plugin is closed.
+	 *
+	 * @return void
+	 */
+	public function look_up_unlisted() {
+		$saved = $this->get_saved();
+		if ( time() - $saved['lookup_failed'] < self::RETRY_INTERVAL ) {
+			return;
+		}
+		$plugins  = array();
+		$archived = $this->store->get_plugins();
+		foreach ( $saved['unlisted'] as $file ) {
+			if ( isset( $archived[ $file ] ) ) {
+				$plugins[ $file ] = $archived[ $file ]['data'];
+			}
+		}
+		$plugins += $this->installed_unlisted();
+
+		$left    = wp_doing_cron() ? 20 : 5;
+		$changed = false;
+		foreach ( $plugins as $file => $data ) {
+			if ( time() - (int) ( $saved['lookups'][ $file ]['time'] ?? 0 ) < self::LOOKUP_INTERVAL ) {
+				continue;
+			}
+			if ( 0 === $left ) {
+				break;
+			}
+			--$left;
+			$changed = true;
+			$lookup  = $this->look_up( $file, $data );
+			if ( null === $lookup ) {
+				$saved['lookup_failed'] = time();
+				break;
+			}
+			$saved['lookup_failed']    = 0;
+			$saved['lookups'][ $file ] = $lookup;
+		}
+		if ( $changed ) {
+			$this->save( $saved );
+		}
+	}
+
+	/**
+	 * Installed plugins.
+	 *
+	 * @return array<string, array<string, mixed>> Plugin headers keyed by basename.
+	 */
+	private static function installed() {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		return get_plugins();
+	}
+
+	/**
+	 * WordPress.org's last answer about installed plugins, as core saved it. Only read, never changed.
+	 *
+	 * @return array{checked: array<string, mixed>, listed: array<string, mixed>}|null Plugins core asked about, and those the answer mentions; null if core has no usable answer.
+	 */
+	private static function core_answer() {
+		$current = get_site_transient( 'update_plugins' );
+		if ( ! is_object( $current ) || ! is_array( $current->checked ?? null ) ) {
+			return null;
+		}
+		$listed = (array) ( $current->response ?? array() ) + (array) ( $current->no_update ?? array() );
+		// Core saves an unreadable answer as one that mentions no plugin at all.
+		return $listed ? array(
+			'checked' => $current->checked,
+			'listed'  => $listed,
+		) : null;
+	}
+
+	/**
+	 * Installed plugins WordPress.org's last answer to core did not mention.
+	 *
+	 * @return array<string, array<string, mixed>> Plugin headers keyed by basename.
+	 */
+	private function installed_unlisted() {
+		$answer = self::core_answer();
+		if ( null === $answer ) {
+			return array();
+		}
+		return array_filter(
+			array_diff_key( array_intersect_key( self::installed(), $answer['checked'] ), $answer['listed'] ),
+			static fn( $data ) => self::is_wporg_plugin( $data )
+		);
+	}
+
+	/**
+	 * Ask the WordPress.org plugin directory whether a plugin is closed.
+	 *
+	 * Core's plugins_api() is not used: it turns the answer for a closed plugin into a
+	 * plain error, without the date and the reason.
+	 *
+	 * @param string               $plugin_file Plugin basename.
+	 * @param array<string, mixed> $data        Plugin headers.
+	 * @return array{time: int, closed: bool, same?: bool, name?: string, date?: string, reason?: string, reason_text?: string}|null Null if there is no usable answer.
+	 */
+	private function look_up( $plugin_file, $data ) {
+		$url = self::INFO_URL . '?' . http_build_query(
+			array(
+				'action'  => 'plugin_information',
+				'request' => array(
+					'slug'   => self::slug( $plugin_file ),
+					'fields' => array(
+						'sections' => 0,
+						'versions' => 0,
+					),
+				),
+			),
+			'',
+			'&'
+		);
+		$raw = wp_remote_get(
+			$url,
+			array(
+				'timeout'    => wp_doing_cron() ? 15 : 3,
+				'user-agent' => 'WordPress/' . get_bloginfo( 'version' ) . '; ' . home_url( '/' ),
+			)
+		);
+		if ( is_wp_error( $raw ) ) {
+			return null;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $raw );
+		$body = json_decode( wp_remote_retrieve_body( $raw ), true );
+		// 200: in the directory. 404 with an error: closed, or not there. Anything else says nothing about the plugin.
+		if ( ! is_array( $body ) || ! ( 200 === $code || ( 404 === $code && isset( $body['error'] ) ) ) ) {
+			return null;
+		}
+
+		$lookup = array(
+			'time'   => time(),
+			'closed' => 'closed' === ( $body['error'] ?? '' ),
+		);
+		if ( $lookup['closed'] ) {
+			$text = static fn( $key ) => is_string( $body[ $key ] ?? null ) ? sanitize_text_field( $body[ $key ] ) : '';
+			$name = html_entity_decode( $text( 'name' ), ENT_QUOTES, 'UTF-8' );
+
+			$lookup['name']        = $name;
+			$lookup['date']        = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $text( 'closed_date' ) ) ? $text( 'closed_date' ) : '';
+			$lookup['reason']      = $text( 'reason' );
+			$lookup['reason_text'] = $text( 'reason_text' );
+			// A plugin of one's own can have the folder name of an unrelated closed one.
+			$lookup['same'] = ! empty( $data['UpdateURI'] )
+				|| 0 === strcasecmp( $name, trim( html_entity_decode( wp_strip_all_tags( (string) $data['Name'] ), ENT_QUOTES, 'UTF-8' ) ) );
+		}
+		return $lookup;
+	}
+
+	/**
+	 * Slug WordPress.org would know a plugin by: its folder, or a single file's name.
+	 *
+	 * @param string $plugin_file Plugin basename.
+	 * @return string
+	 */
+	public static function slug( $plugin_file ) {
+		$folder = dirname( $plugin_file );
+		return '.' === $folder ? basename( $plugin_file, '.php' ) : $folder;
+	}
+
+	/**
+	 * Archived plugins closed on WordPress.org, as last looked up.
+	 *
+	 * 'same' is false when the closed plugin has another name, so it may be a different
+	 * plugin that happens to have the same folder name.
+	 *
+	 * @return array<string, array{same: bool, name: string, date: string, reason: string, reason_text: string}> Keyed by basename.
+	 */
+	public function get_closed() {
+		$saved = $this->get_saved();
+		return self::closed_among( $saved['lookups'], array_intersect_key( $this->store->get_plugins(), array_flip( $saved['unlisted'] ) ) );
+	}
+
+	/**
+	 * Installed plugins closed on WordPress.org, as last looked up.
+	 *
+	 * Core clears its saved answer when plugins change, so a plugin stays reported until
+	 * an answer mentions it again.
+	 *
+	 * @return array<string, array{same: bool, name: string, date: string, reason: string, reason_text: string}> Keyed by basename, as get_closed().
+	 */
+	public function get_closed_installed() {
+		$lookups = $this->get_saved()['lookups'];
+		if ( ! $lookups ) {
+			return array();
+		}
+		$answer = self::core_answer();
+		return self::closed_among( $lookups, array_diff_key( array_filter( self::installed(), static fn( $data ) => self::is_wporg_plugin( $data ) ), $answer['listed'] ?? array() ) );
+	}
+
+	/**
+	 * The closed ones among some plugins.
+	 *
+	 * @param array<string, array<string, mixed>> $lookups Saved lookups.
+	 * @param array<string, mixed>                $plugins Plugins, keyed by basename.
+	 * @return array<string, array{same: bool, name: string, date: string, reason: string, reason_text: string}>
+	 */
+	private static function closed_among( $lookups, $plugins ) {
+		$closed = array();
+		foreach ( array_intersect_key( $lookups, $plugins ) as $file => $lookup ) {
+			if ( ! empty( $lookup['closed'] ) ) {
+				$closed[ $file ] = array(
+					'same'        => ! empty( $lookup['same'] ),
+					'name'        => (string) ( $lookup['name'] ?? '' ),
+					'date'        => (string) ( $lookup['date'] ?? '' ),
+					'reason'      => (string) ( $lookup['reason'] ?? '' ),
+					'reason_text' => (string) ( $lookup['reason_text'] ?? '' ),
+				);
+			}
+		}
+		return $closed;
+	}
+
+	/**
+	 * What to say about a closed plugin (plain text).
+	 *
+	 * @param string                                                                             $name     Name of the plugin.
+	 * @param array{same: bool, name: string, date: string, reason: string, reason_text: string} $closed   As get_closed().
+	 * @param bool                                                                               $archived Whether the plugin is archived, rather than installed.
+	 * @return string
+	 */
+	public static function closed_message( $name, $closed, $archived = true ) {
+		$date = '' === $closed['date'] ? '' : (string) mysql2date( (string) get_option( 'date_format' ), $closed['date'] . ' 00:00:00' );
+		if ( $closed['same'] ) {
+			$parts = array(
+				'' === $date
+					/* translators: %s: Plugin name. */
+					? sprintf( __( '%s has been closed on WordPress.org.', 'mothball-inactive-plugins' ), $name )
+					/* translators: 1: Plugin name, 2: Date. */
+					: sprintf( __( '%1$s was closed on WordPress.org on %2$s.', 'mothball-inactive-plugins' ), $name, $date ),
+			);
+		} else {
+			$parts = array(
+				'' === $date
+					/* translators: %s: Name of the closed plugin. */
+					? sprintf( __( 'A plugin with this folder name, %s, has been closed on WordPress.org.', 'mothball-inactive-plugins' ), $closed['name'] )
+					/* translators: 1: Name of the closed plugin, 2: Date. */
+					: sprintf( __( 'A plugin with this folder name, %1$s, was closed on WordPress.org on %2$s.', 'mothball-inactive-plugins' ), $closed['name'], $date ),
+			);
+		}
+		$reason = self::closed_reason( $closed );
+		if ( '' !== $reason ) {
+			/* translators: %s: Why the plugin was closed, such as "Security issue". */
+			$parts[] = sprintf( __( 'Reason: %s.', 'mothball-inactive-plugins' ), $reason );
+		} elseif ( $closed['same'] ) {
+			// Either way a security issue can't be ruled out, so don't let the message sound harmless.
+			$parts[] = 'unknown' === $closed['reason']
+				? __( 'WordPress.org has no reason on record, so it could have been a security issue.', 'mothball-inactive-plugins' )
+				: __( 'WordPress.org has not made the reason public, so it could be a security issue.', 'mothball-inactive-plugins' );
+		}
+		if ( ! $closed['same'] ) {
+			$parts[] = __( 'If yours is a different plugin, this does not concern it.', 'mothball-inactive-plugins' );
+			return implode( ' ', $parts );
+		}
+		$parts[] = __( 'It gets no updates while it is closed.', 'mothball-inactive-plugins' );
+		if ( 'security-issue' === $closed['reason'] ) {
+			$parts[] = $archived
+				? __( 'Consider replacing it rather than activating it again. To remove it, unarchive it and then delete it.', 'mothball-inactive-plugins' )
+				: __( 'Consider replacing it, or deleting it if it is not needed.', 'mothball-inactive-plugins' );
+		}
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Why a plugin was closed, translated where the reason is a known one.
+	 *
+	 * WordPress.org gives no reason for the first 60 days unless it is a harmless one, and
+	 * 'unknown' for (mostly old) closures it has no reason for.
+	 *
+	 * @param array{same: bool, name: string, date: string, reason: string, reason_text: string} $closed As get_closed().
+	 * @return string Empty if WordPress.org gives no reason, or doesn't know it.
+	 */
+	private static function closed_reason( $closed ) {
+		if ( 'unknown' === $closed['reason'] ) {
+			return '';
+		}
+		$reasons = array(
+			'security-issue'                => __( 'Security issue', 'mothball-inactive-plugins' ),
+			'author-request'                => __( 'Author request', 'mothball-inactive-plugins' ),
+			'guideline-violation'           => __( 'Guideline violation', 'mothball-inactive-plugins' ),
+			'licensing-trademark-violation' => __( 'Licensing or trademark violation', 'mothball-inactive-plugins' ),
+			'merged-into-core'              => __( 'Merged into WordPress', 'mothball-inactive-plugins' ),
+		);
+		return $reasons[ $closed['reason'] ] ?? rtrim( $closed['reason_text'], '.' );
 	}
 
 	/**

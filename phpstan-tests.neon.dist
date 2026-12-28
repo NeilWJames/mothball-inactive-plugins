@@ -22,6 +22,6 @@ parameters:
 			count: 1
 		-
 			# The wp_redirect callback throws on purpose, to stop the redirect inside a test.
-			identifier: return.missing
+			identifier: phpstanWP.hookCallback.filterReturnMissing
 			path: tests/trait-mothball-inactive-plugins-fixtures.php
 			count: 1

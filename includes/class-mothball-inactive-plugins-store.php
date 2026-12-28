@@ -555,6 +555,17 @@ class Mothball_Inactive_Plugins_Store {
 			);
 		}
 
+		// Checked before anything is written: a plugin that can't be removed would end up in both places.
+		$source  = self::plugin_path( $plugin_file );
+		$blocked = $this->undeletable( $source );
+		if ( '' !== $blocked ) {
+			return new WP_Error(
+				'mothball_inactive_plugins_not_deletable',
+				/* translators: %s: File or folder name. */
+				sprintf( __( 'WordPress is not allowed to remove everything in %s, so nothing was archived. Its files probably belong to another user on the server: check their owner and permissions.', 'mothball-inactive-plugins' ), $blocked )
+			);
+		}
+
 		$tmp   = $zip . '.tmp';
 		$built = $this->build_zip( $plugin_file, $tmp );
 		if ( is_wp_error( $built ) ) {
@@ -574,7 +585,6 @@ class Mothball_Inactive_Plugins_Store {
 		$this->cache_archived( $zip, $replace );
 
 		// The zip is complete: now remove the plugin from the plugins folder.
-		$source = self::plugin_path( $plugin_file );
 		$this->delete_path( $source );
 
 		$this->reset();
@@ -842,6 +852,38 @@ class Mothball_Inactive_Plugins_Store {
 			}
 		}
 		return $this->network_active[ $plugin_file ] ?? array();
+	}
+
+	/**
+	 * Find a folder that stops a plugin from being removed.
+	 *
+	 * Removing a file or folder needs write access to the folder it is in, whoever owns the
+	 * file itself. Windows also refuses to remove a read-only file, so files are checked there.
+	 *
+	 * @param string $path Plugin folder or single file.
+	 * @return string Name of the first folder (or file) in the way, relative to the plugins folder; empty if there is none.
+	 */
+	private function undeletable( $path ) {
+		global $wp_filesystem;
+		$base = self::plugins_dir();
+		if ( ! $wp_filesystem->is_writable( $base ) ) {
+			return basename( $base );
+		}
+		$paths = array( $path );
+		while ( $paths ) {
+			$current = array_pop( $paths );
+			$folder  = is_dir( $current ) && ! is_link( $current );
+			$entries = $folder ? scandir( $current ) : array();
+			// An empty folder is removed from its parent, so it need not be writable itself.
+			$inside = is_array( $entries ) ? array_diff( $entries, array( '.', '..' ) ) : array();
+			if ( false === $entries || ( ( $inside || ( ! $folder && 'Windows' === PHP_OS_FAMILY ) ) && ! $wp_filesystem->is_writable( $current ) ) ) {
+				return ltrim( substr( $current, strlen( $base ) ), '/' );
+			}
+			foreach ( $inside as $entry ) {
+				$paths[] = $current . '/' . $entry;
+			}
+		}
+		return '';
 	}
 
 	/**

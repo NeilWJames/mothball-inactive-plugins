@@ -33,6 +33,7 @@ On multisite all of this is in **Network Admin → Plugins**; sub-site Plugins s
 ## Safety
 
 - A plugin is zipped to a temporary file, the zip is checked (it opens, holds every file, and its main file is the plugin), and only then is the plugin removed from the plugins folder.
+- Before anything is written, WordPress must be allowed to remove the plugin from the plugins folder. If it isn't (a plugin copied to the server by another user, for example), nothing is archived and the message names the folder in the way: correct its owner or permissions.
 - Unarchive never overwrites: if the plugins folder already holds a folder (or file) of the same name, it stops and the zip is kept.
 - Zips copied into, or removed from, the archive folder by hand are picked up. A zip holding files outside its plugin folder, or no plugin, is ignored.
 - Mothball Inactive Plugins never deletes a plugin without archiving it first. Its files in the plugins folder are only removed once the zip is checked.
@@ -63,6 +64,8 @@ Mothball Inactive Plugins checks the archived plugins at the same times WordPres
 - plugins from WordPress.org are checked with WordPress.org's update service (`api.wordpress.org/plugins/update-check/1.1/`), sending the archived plugins' header details, the language of the admin screen and a user agent with the WordPress version and site address, as WordPress's own check does;
 - a plugin whose `Update URI` header names another host is not checked, and a plugin that updates itself (its updater is in its own code) can't report updates while archived: unarchive either to update it.
 
+If WordPress.org can't be reached, or its answer can't be read, the updates already found are kept, and the check is tried again after an hour (after a minute when **Dashboard → Updates** is opened).
+
 Updates found are counted in the admin menu's Updates totals, and shown under the archived plugin's row on the Plugins screen. **Dashboard → Updates** lists them in their own **Archived plugins** section, below WordPress's own lists: WordPress's Plugins list there only shows plugins in the plugins folder, so without it the count would point at nothing to update. Each has an **Update now** button and the section links to the Archived view. **Update now** is unarchive, update, archive in one step:
 
 1. the new version's zip is downloaded from WordPress.org (only a package on `https://downloads.wordpress.org/` is accepted) and installed into the plugins folder with WordPress's plugin installer (it is never activated; the old version isn't unzipped first, as the update would replace it anyway),
@@ -71,6 +74,20 @@ Updates found are counted in the admin menu's Updates totals, and shown under th
 If the update fails, the old zip is kept and nothing is left in the plugins folder. If the plugins folder already holds a folder of the same name, nothing is installed. If archiving the new version fails, it is left, inactive, in the plugins folder and the message says so.
 
 Archiving or unarchiving a plugin clears WordPress's own plugin update data (as installing a plugin does), so WordPress checks again: an archived plugin drops out of its updates, and an unarchived one is checked as usual.
+
+### Plugins closed on WordPress.org
+
+WordPress.org closes plugins that have a security problem, or that are withdrawn for another reason. A closed plugin gets no updates, which looks the same as being up to date. Mothball Inactive Plugins warns about closed plugins, archived and installed (active or not).
+
+- WordPress.org's answer to an update check mentions every plugin it has. For archived plugins that is Mothball Inactive Plugins' own check; for installed ones, the answer WordPress has saved from its check, which is only read. Plugins an answer does not mention are looked up in its plugin directory (`api.wordpress.org/plugins/info/1.2/`), sending the plugin's folder name (or file name, for a single-file plugin). Plugins with another host in their `Update URI` are not looked up.
+- Each is looked up at most once a day, up to five when a screen is opened and 20 in the scheduled check; any others follow the next time. A failed lookup changes nothing, never reports a plugin as closed, and is tried again after an hour.
+- A closed plugin has a warning under its row on the Plugins screen, with the date and the reason if WordPress.org gives them, and a link to its page there. The warning is red for a security issue.
+- WordPress.org keeps most reasons, security issues included, to itself for the first 60 days, and has none on record for some old closures. The warning then says that it could be a security issue.
+- If the closed plugin's name differs from the archived plugin's, the warning says it may be a different plugin with the same folder name, and Site Health leaves it out. It can still be archived.
+- An installed plugin that is closed is not archived. It is marked **Non-archivable**, with the reason in its details line, and bulk **Archive** skips it. The archive is for plugins worth keeping up to date; replace a closed one, or delete it if it is not needed.
+- The warning goes when WordPress.org opens the plugin again.
+
+A plugin that was archived before it was closed stays archived, and nothing is done to it. It can still be unarchived, but not archived again while it is closed; to remove it, unarchive it and then delete it.
 
 ## Archive log
 
@@ -112,6 +129,8 @@ Change the path if the folder name is changed.
 - the request fails: reported as not checked (some hosts block a site's requests to itself).
 
 Before anything is archived there is no folder, and nothing to check.
+
+A second test, "Archived plugins closed on WordPress.org", lists the archived ones that are closed (see [Plugins closed on WordPress.org](#plugins-closed-on-wordpressorg)). It makes no request. Closed plugins are reported as recommended, not critical, since an archived plugin has no code on disk that could run.
 
 ### Changing the folder name
 

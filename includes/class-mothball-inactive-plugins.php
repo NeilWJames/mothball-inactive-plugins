@@ -59,7 +59,7 @@ class Mothball_Inactive_Plugins {
 		$this->store   = new Mothball_Inactive_Plugins_Store();
 		$this->updates = new Mothball_Inactive_Plugins_Updates( $this->store );
 		$this->log     = new Mothball_Inactive_Plugins_Log();
-		$this->health  = new Mothball_Inactive_Plugins_Health( $this->store );
+		$this->health  = new Mothball_Inactive_Plugins_Health( $this->store, $this->updates );
 		// Zips added or removed by hand can be noticed by the scheduled update check too.
 		$this->log->hooks();
 
@@ -86,6 +86,7 @@ class Mothball_Inactive_Plugins {
 		add_filter( 'plugin_row_meta', array( $this, 'row_meta' ), 10, 4 );
 		add_filter( 'plugin_auto_update_setting_html', array( $this, 'auto_update_html' ), 10, 2 );
 		add_action( 'after_plugin_row', array( $this, 'update_row' ), 10, 3 );
+		add_action( 'after_plugin_row', array( $this, 'closed_row' ), 10, 3 );
 		add_filter( 'bulk_actions-plugins', array( $this, 'bulk_actions' ) );
 		add_filter( 'bulk_actions-plugins-network', array( $this, 'bulk_actions' ) );
 		add_filter( 'handle_bulk_actions-plugins', array( $this, 'handle_bulk' ), 10, 3 );
@@ -181,10 +182,12 @@ class Mothball_Inactive_Plugins {
 		}
 
 		$search = isset( $s ) && is_string( $s ) ? urldecode( $s ) : '';
+		$closed = $this->updates->get_closed();
 		foreach ( $archived as $file => $entry ) {
 			$data                              = $entry['data'];
 			$data['mothball_inactive_plugins'] = true;
-			if ( $this->updates->get_update( $file ) ) {
+			// Core joins a row to the notice row under it when 'update' is set.
+			if ( $this->updates->get_update( $file ) || isset( $closed[ $file ] ) ) {
 				$data['update'] = true;
 			}
 			$plugins[ self::STATUS ][ $file ] = $data;
@@ -240,7 +243,8 @@ class Mothball_Inactive_Plugins {
 
 	/**
 	 * Row actions: Unarchive only for archived plugins; Archive added for inactive ones
-	 * (or a plain Non-archivable label when the plugin's folder holds another plugin or another plugin requires it).
+	 * (or a plain Non-archivable label when the plugin's folder holds another plugin, another plugin requires it
+	 * or it is closed on WordPress.org).
 	 *
 	 * @param string[]             $actions     Action links.
 	 * @param string               $plugin_file Plugin basename.
@@ -277,7 +281,7 @@ class Mothball_Inactive_Plugins {
 				esc_html__( 'Archive', 'mothball-inactive-plugins' )
 			);
 		} elseif ( $this->is_non_archivable( $check ) ) {
-			// Its folder holds another plugin, or another plugin requires it: say so, as plain text rather than a link.
+			// Its folder holds another plugin, another plugin requires it, or it is closed: say so, as plain text rather than a link.
 			// The reason is shown in the row's details line (see row_meta()), where everyone can read it.
 			$actions['mothball-inactive-plugins-non-archivable'] = '<span class="mothball-inactive-plugins-non-archivable">' . esc_html__( 'Non-archivable', 'mothball-inactive-plugins' ) . '</span>';
 		}
@@ -286,7 +290,7 @@ class Mothball_Inactive_Plugins {
 
 	/**
 	 * Whether an archive_check() result marks the plugin Non-archivable: its folder holds
-	 * another plugin, or another installed plugin requires it. Deactivating it would not help,
+	 * another plugin, another installed plugin requires it, or it is closed on WordPress.org. Deactivating it would not help,
 	 * so the row says so rather than offering nothing.
 	 *
 	 * @param bool|WP_Error $check archive_check() result.
@@ -294,7 +298,7 @@ class Mothball_Inactive_Plugins {
 	 * @return bool
 	 */
 	private function is_non_archivable( $check ) {
-		return is_wp_error( $check ) && in_array( $check->get_error_code(), array( 'mothball_inactive_plugins_shared', 'mothball_inactive_plugins_required' ), true );
+		return is_wp_error( $check ) && in_array( $check->get_error_code(), array( 'mothball_inactive_plugins_shared', 'mothball_inactive_plugins_required', 'mothball_inactive_plugins_closed' ), true );
 	}
 
 	/**
@@ -311,7 +315,35 @@ class Mothball_Inactive_Plugins {
 		if ( is_wp_error( $this->store->can_write() ) ) {
 			return false;
 		}
-		return $this->store->check_archivable( $plugin_file );
+		$check = $this->store->check_archivable( $plugin_file );
+		return true === $check ? $this->check_not_closed( $plugin_file ) : $check;
+	}
+
+	/**
+	 * Whether a plugin may be archived as far as WordPress.org is concerned: not if it is closed there.
+	 *
+	 * The archive is for plugins worth keeping, which a closed one, without updates, seldom is.
+	 * A closed plugin of another name may be an unrelated one, so it doesn't count.
+	 *
+	 * @param string $plugin_file Plugin basename.
+	 * @return true|WP_Error
+	 */
+	private function check_not_closed( $plugin_file ) {
+		if ( empty( $this->updates->get_closed_installed()[ $plugin_file ]['same'] ) ) {
+			return true;
+		}
+		return new WP_Error( 'mothball_inactive_plugins_closed', __( 'It is closed on WordPress.org, so it is not archived.', 'mothball-inactive-plugins' ) );
+	}
+
+	/**
+	 * Archive a plugin for the user, unless it is closed on WordPress.org.
+	 *
+	 * @param string $plugin_file Plugin basename.
+	 * @return true|WP_Error
+	 */
+	private function archive_plugin( $plugin_file ) {
+		$check = $this->check_not_closed( $plugin_file );
+		return is_wp_error( $check ) ? $check : $this->store->archive( $plugin_file );
 	}
 
 	/**
@@ -409,13 +441,6 @@ class Mothball_Inactive_Plugins {
 			return;
 		}
 
-		$columns = 4;
-		$screen  = get_current_screen();
-		$table   = $screen ? _get_list_table( 'WP_Plugins_List_Table', array( 'screen' => $screen->id ) ) : false;
-		if ( $table ) {
-			$columns = $table->get_column_count();
-		}
-
 		$message = sprintf(
 			/* translators: 1: Plugin name, 2: Version number. */
 			esc_html__( 'There is a new version of %1$s available: %2$s.', 'mothball-inactive-plugins' ),
@@ -433,9 +458,62 @@ class Mothball_Inactive_Plugins {
 			);
 		}
 
+		$this->notice_row( 'mothball-inactive-plugins-update', 'update-message notice-warning', $message );
+	}
+
+	/**
+	 * Warning under a plugin, archived or installed, that has been closed on WordPress.org.
+	 *
+	 * @param string               $plugin_file Plugin basename.
+	 * @param array<string, mixed> $plugin_data Plugin data.
+	 * @param string               $status List-table status.
+	 * @return void
+	 */
+	public function closed_row( $plugin_file, $plugin_data, $status ) {
+		if ( ! $this->is_managed_here() || in_array( $status, array( 'mustuse', 'dropins' ), true ) ) {
+			return;
+		}
+		$archived = $this->is_archived_row( $plugin_file, (string) $status );
+		$closed   = ( $archived ? $this->updates->get_closed() : $this->updates->get_closed_installed() )[ $plugin_file ] ?? null;
+		if ( null === $closed ) {
+			return;
+		}
+		$name    = wp_strip_all_tags( $plugin_data['Name'] );
+		$message = sprintf(
+			'%1$s <a href="%2$s" aria-label="%3$s">%4$s</a>',
+			esc_html( Mothball_Inactive_Plugins_Updates::closed_message( $name, $closed, $archived ) ),
+			esc_url( 'https://wordpress.org/plugins/' . rawurlencode( Mothball_Inactive_Plugins_Updates::slug( $plugin_file ) ) . '/' ),
+			/* translators: %s: Plugin name. */
+			esc_attr( sprintf( __( 'View %s on WordPress.org', 'mothball-inactive-plugins' ), '' === $closed['name'] ? $name : $closed['name'] ) ),
+			esc_html__( 'View on WordPress.org', 'mothball-inactive-plugins' )
+		);
+		$type = $closed['same'] && 'security-issue' === $closed['reason'] ? 'notice-error' : 'notice-warning';
+		// As core's update rows: 'active' gives the notice row the background of the active plugin above it.
+		$active = ! $archived && ( is_network_admin() ? is_plugin_active_for_network( $plugin_file ) : is_plugin_active( $plugin_file ) );
+		$this->notice_row( 'mothball-inactive-plugins-closed' . ( $active ? ' active' : '' ), $type, $message );
+	}
+
+	/**
+	 * Print a notice in a row of its own under a plugin's row, as core does for updates.
+	 *
+	 * @param string $row_class    Class of the row.
+	 * @param string $notice_class Classes of the notice.
+	 * @param string $message      Message: escaped text and links.
+	 * @return void
+	 */
+	private function notice_row( $row_class, $notice_class, $message ) {
+		$columns = 4;
+		$screen  = get_current_screen();
+		$table   = $screen ? _get_list_table( 'WP_Plugins_List_Table', array( 'screen' => $screen->id ) ) : false;
+		if ( $table ) {
+			$columns = $table->get_column_count();
+		}
+
 		printf(
-			'<tr class="plugin-update-tr mothball-inactive-plugins-update"><td colspan="%1$d" class="plugin-update colspanchange"><div class="update-message notice inline notice-warning notice-alt"><p>%2$s</p></div></td></tr>',
+			'<tr class="plugin-update-tr %1$s"><td colspan="%2$d" class="plugin-update colspanchange"><div class="notice inline notice-alt %3$s"><p>%4$s</p></div></td></tr>',
+			esc_attr( $row_class ),
 			(int) $columns,
+			esc_attr( $notice_class ),
 			wp_kses(
 				$message,
 				array(
@@ -574,7 +652,7 @@ class Mothball_Inactive_Plugins {
 			}
 			$name    = $this->plugin_name( $file );
 			$version = $this->plugin_version( $file );
-			$result  = $archive ? $this->store->archive( $file ) : $this->store->unarchive( $file );
+			$result  = $archive ? $this->archive_plugin( $file ) : $this->store->unarchive( $file );
 			$this->log_result( $archive ? 'archive' : 'unarchive', $file, $name, $version, $result );
 			if ( is_wp_error( $result ) ) {
 				$this->add_notice( 'error', $this->plugin_name( $file ) . ': ' . $result->get_error_message() );
@@ -607,7 +685,7 @@ class Mothball_Inactive_Plugins {
 		}
 		$name    = $this->plugin_name( $file );
 		$version = $this->plugin_version( $file );
-		$result  = $this->store->archive( $file );
+		$result  = $this->archive_plugin( $file );
 		$this->log_result( 'archive', $file, $name, $version, $result );
 		if ( is_wp_error( $result ) ) {
 			$this->add_notice( 'error', $name . ': ' . $result->get_error_message() );

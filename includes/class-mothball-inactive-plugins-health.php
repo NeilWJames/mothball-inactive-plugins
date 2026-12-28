@@ -1,6 +1,6 @@
 <?php
 /**
- * Mothball Inactive Plugins: Site Health test that the archive folder cannot be read from the web.
+ * Mothball Inactive Plugins: Site Health tests of the archive folder and of the archived plugins.
  *
  * @package mothball-inactive-plugins
  */
@@ -16,6 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * hosts) ignore them. The test asks the site's own web server for a harmless file in the
  * folder (Mothball_Inactive_Plugins_Store::ACCESS_CHECK_FILE): if it is served, the zips
  * can be too. This is a request to the site itself, as core's own loopback tests make.
+ *
+ * A second test lists archived plugins closed on WordPress.org. It reads what the
+ * update check last found and makes no request.
  */
 class Mothball_Inactive_Plugins_Health {
 
@@ -27,12 +30,21 @@ class Mothball_Inactive_Plugins_Health {
 	private $store;
 
 	/**
+	 * What WordPress.org says about archived plugins.
+	 *
+	 * @var Mothball_Inactive_Plugins_Updates
+	 */
+	private $updates;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param Mothball_Inactive_Plugins_Store $store The archive store.
+	 * @param Mothball_Inactive_Plugins_Store   $store   The archive store.
+	 * @param Mothball_Inactive_Plugins_Updates $updates Updates and closed plugins.
 	 */
-	public function __construct( Mothball_Inactive_Plugins_Store $store ) {
-		$this->store = $store;
+	public function __construct( Mothball_Inactive_Plugins_Store $store, Mothball_Inactive_Plugins_Updates $updates ) {
+		$this->store   = $store;
+		$this->updates = $updates;
 	}
 
 	/**
@@ -45,7 +57,7 @@ class Mothball_Inactive_Plugins_Health {
 	}
 
 	/**
-	 * Register the test.
+	 * Register the tests.
 	 *
 	 * @param array<string, array<string, mixed>> $tests Site Health tests by type.
 	 * @return array<string, array<string, mixed>>
@@ -54,6 +66,10 @@ class Mothball_Inactive_Plugins_Health {
 		$tests['direct']['mothball_inactive_plugins_archive_access'] = array(
 			'label' => __( 'Archived plugins cannot be downloaded', 'mothball-inactive-plugins' ),
 			'test'  => array( $this, 'test' ),
+		);
+		$tests['direct']['mothball_inactive_plugins_closed']         = array(
+			'label' => __( 'Archived plugins closed on WordPress.org', 'mothball-inactive-plugins' ),
+			'test'  => array( $this, 'test_closed' ),
 		);
 		return $tests;
 	}
@@ -128,6 +144,53 @@ class Mothball_Inactive_Plugins_Health {
 				$code
 			)
 		) . '</p>';
+		return $result;
+	}
+
+	/**
+	 * Run the test for archived plugins closed on WordPress.org.
+	 *
+	 * Never critical: an archived plugin has no code on disk that could run. A closed plugin
+	 * with another name (perhaps an unrelated one) is only mentioned on the Plugins screen.
+	 *
+	 * @return array<string, mixed> Site Health result.
+	 */
+	public function test_closed() {
+		$result = array(
+			'label'       => __( 'No archived plugin is known to be closed on WordPress.org', 'mothball-inactive-plugins' ),
+			'status'      => 'good',
+			'badge'       => array(
+				'label' => __( 'Security', 'mothball-inactive-plugins' ),
+				'color' => 'blue',
+			),
+			'description' => '<p>' . esc_html__( 'WordPress.org closes plugins that have a security problem or are withdrawn. A closed plugin gets no updates, so check it before you unarchive and activate it. This is looked up with the update check for archived plugins; plugins that do not come from WordPress.org cannot be checked.', 'mothball-inactive-plugins' ) . '</p>',
+			'actions'     => '',
+			'test'        => 'mothball_inactive_plugins_closed',
+		);
+
+		$closed = array_filter( $this->updates->get_closed(), static fn( $entry ) => $entry['same'] );
+		if ( ! $closed ) {
+			return $result;
+		}
+
+		$archived = $this->store->get_plugins();
+		$items    = '';
+		foreach ( $closed as $file => $entry ) {
+			$items .= '<li>' . esc_html( Mothball_Inactive_Plugins_Updates::closed_message( wp_strip_all_tags( (string) $archived[ $file ]['data']['Name'] ), $entry ) ) . '</li>';
+		}
+		$result['status']         = 'recommended';
+		$result['badge']['color'] = 'orange';
+		$result['label']          = sprintf(
+			/* translators: %s: Number of plugins. */
+			_n( '%s archived plugin is closed on WordPress.org', '%s archived plugins are closed on WordPress.org', count( $closed ), 'mothball-inactive-plugins' ),
+			number_format_i18n( count( $closed ) )
+		);
+		$result['description'] .= '<ul>' . $items . '</ul>';
+		$result['actions']      = sprintf(
+			'<p><a href="%1$s">%2$s</a></p>',
+			esc_url( add_query_arg( 'plugin_status', Mothball_Inactive_Plugins::STATUS, network_admin_url( 'plugins.php' ) ) ),
+			esc_html__( 'View archived plugins', 'mothball-inactive-plugins' )
+		);
 		return $result;
 	}
 

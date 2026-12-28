@@ -794,4 +794,125 @@ class Mothball_Inactive_Plugins_Test_Admin extends Mothball_Inactive_Plugins_Tes
 		$_GET     = $args;
 		$_REQUEST = $args;
 	}
+
+	/**
+	 * A closed archived plugin has a warning under its row: an error for a security issue,
+	 * a warning for any other reason. Installed plugins and other archived ones have none.
+	 *
+	 * @return void
+	 */
+	public function test_closed_row() {
+		$this->login_admin();
+		if ( is_multisite() ) {
+			set_current_screen( 'plugins-network' );
+		}
+		$security = $this->make_plugin( 'mip-test-csec' );
+		$request  = $this->make_plugin( 'mip-test-creq' );
+		$fine     = $this->make_plugin( 'mip-test-cfine' );
+		foreach ( array( $security, $request, $fine ) as $file ) {
+			$this->assertTrue( $this->mip->store->archive( $file ) );
+		}
+		$this->fake_api( array(), $calls, array( $security, $request ) );
+		$this->fake_directory(
+			array(
+				'mip-test-csec' => $this->closed_answer( 'mip-test-csec' ),
+				'mip-test-creq' => $this->closed_answer( 'mip-test-creq', 'author-request' ),
+			),
+			$slugs
+		);
+		$this->mip->updates->scheduled_check();
+
+		$row = fn( $file, $name ) => get_echo( array( $this->mip, 'closed_row' ), array( $file, array( 'Name' => $name ), 'archived' ) );
+
+		$html = $row( $security, 'Sec <b>& Co</b>' );
+		$this->assertStringContainsString( 'notice-error', $html );
+		$this->assertStringContainsString( 'Sec &amp; Co was closed on WordPress.org on January 30, 2026. Reason: Security issue.', $html );
+		$this->assertStringContainsString( 'unarchive it and then delete it', $html );
+		$this->assertStringContainsString( 'href="https://wordpress.org/plugins/mip-test-csec/"', $html );
+		$this->assertStringContainsString( 'aria-label="View Test mip-test-csec on WordPress.org"', $html );
+
+		$html = $row( $request, 'Req' );
+		$this->assertStringContainsString( 'notice-warning', $html );
+		$this->assertStringContainsString( 'Reason: Author request.', $html );
+		$this->assertStringNotContainsString( 'delete it', $html );
+
+		$this->assertSame( '', $row( $fine, 'Fine' ) );
+		$installed = $this->make_plugin( 'mip-test-cinst' );
+		$this->assertSame( '', get_echo( array( $this->mip, 'closed_row' ), array( $installed, array( 'Name' => 'Installed' ), 'all' ) ) );
+
+		// Core joins the row to the notice under it.
+		$list = $this->mip->plugins_list( array( 'all' => array() ) );
+		$this->assertTrue( $list['archived'][ $security ]['update'] );
+		$this->assertArrayNotHasKey( 'update', $list['archived'][ $fine ] );
+	}
+
+	/**
+	 * An installed plugin closed on WordPress.org has the warning, and is not archived: no Archive action,
+	 * the reason in its details line, and Archive refused both singly and in bulk. One of another name,
+	 * perhaps unrelated, has a warning but can be archived.
+	 *
+	 * @return void
+	 */
+	public function test_closed_installed_plugin() {
+		$this->login_admin();
+		if ( is_multisite() ) {
+			set_current_screen( 'plugins-network' );
+		}
+		$closed   = $this->make_plugin( 'mip-test-inclosed' );
+		$namesake = $this->make_plugin( 'mip-test-innamesake' );
+		$fine     = $this->make_plugin( 'mip-test-infine' );
+		$this->core_checked( array( $closed, $namesake ) );
+		$this->fake_api( array(), $calls );
+		$this->fake_directory(
+			array(
+				'mip-test-inclosed'   => $this->closed_answer( 'mip-test-inclosed' ),
+				'mip-test-innamesake' => array( 'name' => 'Unrelated' ) + $this->closed_answer( 'mip-test-innamesake' ),
+			),
+			$slugs
+		);
+		$this->mip->updates->scheduled_check();
+
+		$row  = fn( $file, $status = 'all' ) => get_echo( array( $this->mip, 'closed_row' ), array( $file, array( 'Name' => 'Mine' ), $status ) );
+		$html = $row( $closed );
+		$this->assertStringContainsString( 'notice-error', $html );
+		$this->assertStringContainsString( 'Mine was closed on WordPress.org on January 30, 2026.', $html );
+		$this->assertStringContainsString( 'deleting it if it is not needed', $html );
+		$this->assertStringNotContainsString( 'unarchive', $html );
+		$this->assertStringNotContainsString( 'mothball-inactive-plugins-closed active', $html );
+		$this->assertStringContainsString( 'If yours is a different plugin', $row( $namesake ) );
+		$this->assertSame( '', $row( $fine ) );
+		$this->assertSame( '', $row( $closed, 'mustuse' ) );
+
+		$actions = fn( $file ) => $this->mip->action_links( array(), $file, array( 'Name' => 'Mine' ), 'all' );
+		$this->assertSame( array( 'mothball-inactive-plugins-non-archivable' ), array_keys( $actions( $closed ) ) );
+		$this->assertStringContainsString( 'Non-archivable: It is closed on WordPress.org', implode( ' ', $this->mip->row_meta( array(), $closed, array( 'Name' => 'Mine' ), 'all' ) ) );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-archive', $actions( $namesake ) );
+		$this->assertArrayHasKey( 'mothball-inactive-plugins-archive', $actions( $fine ) );
+
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'bulk-plugins' );
+		$this->mip->handle_bulk( '', 'mothball-inactive-plugins-archive', array( $closed, $fine ) );
+		$this->assertFileExists( WP_PLUGIN_DIR . '/' . $closed );
+		$this->assertFalse( $this->mip->store->is_archived( $closed ) );
+		$this->assertTrue( $this->mip->store->is_archived( $fine ) );
+		$this->assertStringContainsString( 'It is closed on WordPress.org, so it is not archived.', $this->queued_notices()[0]['message'] );
+
+		$this->set_request(
+			array(
+				'plugin'   => $closed,
+				'_wpnonce' => wp_create_nonce( 'mothball_inactive_plugins_archive_' . $closed ),
+			)
+		);
+		$this->expect_redirect();
+		try {
+			$this->mip->handle_archive();
+			$this->fail( 'No redirect.' );
+		} catch ( Mothball_Inactive_Plugins_Redirect_Exception $e ) {
+			$this->assertFalse( $this->mip->store->is_archived( $closed ) );
+		}
+
+		// Active: the warning too, with the active row's background.
+		activate_plugin( $closed, '', is_multisite() );
+		$this->assertStringContainsString( 'mothball-inactive-plugins-closed active', $row( $closed ) );
+		deactivate_plugins( $closed, true, is_multisite() );
+	}
 }

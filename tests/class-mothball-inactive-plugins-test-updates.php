@@ -465,4 +465,287 @@ class Mothball_Inactive_Plugins_Test_Updates extends Mothball_Inactive_Plugins_T
 		$this->assertSame( $md5, md5_file( $zip ) );
 		$this->assertNotNull( $this->mip->updates->get_update( $file ), 'The update is still offered.' );
 	}
+
+	/**
+	 * When WordPress.org can't be reached, updates already found stay, and the next try waits:
+	 * an hour, or a minute on the Updates screen.
+	 *
+	 * @return void
+	 */
+	public function test_failed_check_keeps_updates() {
+		$file = $this->archived( 'mip-test-keep' );
+		$this->fake_api(
+			array(
+				$file => array(
+					'new_version' => '2.0',
+					'package'     => 'https://downloads.wordpress.org/plugin/mip-test-keep.2.0.zip',
+				),
+			),
+			$calls
+		);
+		$updates = $this->mip->updates;
+		$updates->check();
+		$good = $this->saved( 'checked' );
+		remove_all_filters( 'pre_http_request' );
+
+		$tries = 0;
+		add_filter(
+			'pre_http_request',
+			function () use ( &$tries ) {
+				++$tries;
+				return new WP_Error( 'http_request_failed', 'No network.' );
+			}
+		);
+		$updates->check();
+		$this->assertSame( 1, $tries );
+		$this->assertSame( '2.0', $updates->get_update( $file )->new_version, 'The update found before is kept.' );
+		$this->assertSame( $good, $this->saved( 'checked' ), 'A failed check is not a check.' );
+
+		// Not asked again at once, even when the archive has changed.
+		$this->archived( 'mip-test-keep2' );
+		$updates->scheduled_check();
+		$updates->updates_screen_check();
+		$this->assertSame( 1, $tries );
+
+		$this->save( 'failed', time() - 2 * MINUTE_IN_SECONDS );
+		$updates->scheduled_check();
+		$this->assertSame( 1, $tries );
+		$updates->updates_screen_check();
+		$this->assertSame( 2, $tries );
+
+		$this->save( 'failed', time() - 2 * HOUR_IN_SECONDS );
+		$updates->scheduled_check();
+		$this->assertSame( 3, $tries );
+
+		// A good answer ends it, and here says there is no update any more.
+		remove_all_filters( 'pre_http_request' );
+		$this->fake_api( array(), $calls );
+		$this->save( 'failed', time() - 2 * HOUR_IN_SECONDS );
+		$updates->scheduled_check();
+		$this->assertSame( 0, $this->saved( 'failed' ) );
+		$this->assertNull( $updates->get_update( $file ) );
+	}
+
+	/**
+	 * Only plugins WordPress.org's update answer does not mention are looked up, once a day; a closed one is reported.
+	 *
+	 * @return void
+	 */
+	public function test_closed_plugin_found() {
+		$fine   = $this->archived( 'mip-test-fine' );
+		$closed = $this->archived( 'mip-test-closed' );
+		$own    = $this->archived( 'mip-test-own' );
+		$this->fake_api( array(), $calls, array( $closed, $own ) );
+		$this->fake_directory( array( 'mip-test-closed' => $this->closed_answer( 'mip-test-closed' ) ), $slugs );
+		$updates = $this->mip->updates;
+
+		$updates->scheduled_check();
+		sort( $slugs );
+		$this->assertSame( array( 'mip-test-closed', 'mip-test-own' ), $slugs );
+		$this->assertSame( array( $closed ), array_keys( $updates->get_closed() ) );
+		$this->assertArrayNotHasKey( $fine, $updates->get_closed() );
+		$this->assertSame(
+			array(
+				'same'        => true,
+				'name'        => 'Test mip-test-closed',
+				'date'        => '2026-01-30',
+				'reason'      => 'security-issue',
+				'reason_text' => 'Reason text',
+			),
+			$updates->get_closed()[ $closed ]
+		);
+
+		$updates->scheduled_check();
+		$this->assertCount( 2, $slugs, 'Not looked up again the same day.' );
+
+		$lookups                    = $this->saved( 'lookups' );
+		$lookups[ $closed ]['time'] = time() - 2 * DAY_IN_SECONDS;
+		$this->save( 'lookups', $lookups );
+		$updates->scheduled_check();
+		$this->assertCount( 3, $slugs );
+
+		// Reopened: the update answer mentions it again.
+		remove_all_filters( 'pre_http_request' );
+		$this->fake_api( array(), $calls, array( $own ) );
+		$updates->check();
+		$this->assertSame( array(), $updates->get_closed() );
+
+		// Unarchived: no longer this plugin's business.
+		remove_all_filters( 'pre_http_request' );
+		$this->fake_api( array(), $calls, array( $closed, $own ) );
+		$this->fake_directory( array( 'mip-test-closed' => $this->closed_answer( 'mip-test-closed' ) ), $slugs );
+		$updates->check();
+		$updates->look_up_unlisted();
+		$this->assertCount( 1, $updates->get_closed() );
+		$this->assertSame( $closed, $this->mip->store->unarchive( $closed ) );
+		$this->assertSame( array(), $updates->get_closed() );
+	}
+
+	/**
+	 * A failed or unreadable directory answer never reports a plugin closed, keeps what was known, and waits an hour.
+	 *
+	 * @return void
+	 */
+	public function test_failed_lookup_says_nothing() {
+		$file    = $this->archived( 'mip-test-lookfail' );
+		$updates = $this->mip->updates;
+		foreach ( array( new WP_Error( 'http_request_failed', 'No network.' ), 503, 404 ) as $answer ) {
+			$this->fake_api( array(), $calls, array( $file ) );
+			$this->fake_directory( array( 'mip-test-lookfail' => $answer ), $slugs );
+			$updates->check();
+			$this->save( 'lookup_failed', 0 );
+			$updates->look_up_unlisted();
+			$this->assertSame( array(), $updates->get_closed() );
+			$this->assertSame( array(), $this->saved( 'lookups' ) );
+			$updates->look_up_unlisted();
+			$this->assertCount( 1, $slugs, 'Not tried again at once.' );
+			remove_all_filters( 'pre_http_request' );
+		}
+
+		$this->fake_directory( array( 'mip-test-lookfail' => $this->closed_answer( 'mip-test-lookfail' ) ), $slugs );
+		$this->save( 'lookup_failed', time() - 2 * HOUR_IN_SECONDS );
+		$updates->look_up_unlisted();
+		$this->assertCount( 1, $updates->get_closed() );
+
+		remove_all_filters( 'pre_http_request' );
+		$this->fake_directory( array( 'mip-test-lookfail' => 503 ), $slugs );
+		$lookups                  = $this->saved( 'lookups' );
+		$lookups[ $file ]['time'] = 1;
+		$this->save( 'lookups', $lookups );
+		$updates->look_up_unlisted();
+		$this->assertCount( 1, $slugs );
+		$this->assertCount( 1, $updates->get_closed(), 'Still known to be closed.' );
+	}
+
+	/**
+	 * At most five lookups per screen; the rest follow at the next one.
+	 *
+	 * @return void
+	 */
+	public function test_lookups_a_few_at_a_time() {
+		$files = array();
+		for ( $i = 1; $i <= 7; $i++ ) {
+			$files[] = $this->archived( "mip-test-many$i" );
+		}
+		$this->fake_api( array(), $calls, $files );
+		$this->fake_directory( array(), $slugs );
+		$this->mip->updates->scheduled_check();
+		$this->assertCount( 5, $slugs );
+		$this->mip->updates->scheduled_check();
+		$this->assertCount( 7, $slugs );
+		$this->assertCount( 7, array_unique( $slugs ) );
+		$this->mip->updates->scheduled_check();
+		$this->assertCount( 7, $slugs );
+		$this->assertSame( 1, $calls );
+	}
+
+	/**
+	 * A closed plugin with another name may be an unrelated one, and the message says so.
+	 * The date is left out when WordPress.org gives none; without a reason, the message says it could be a security issue.
+	 *
+	 * @return void
+	 */
+	public function test_closed_messages() {
+		$file = $this->archived( 'mip-test-namesake' );
+		$this->fake_api( array(), $calls, array( $file ) );
+		$this->fake_directory( array( 'mip-test-namesake' => array( 'name' => 'Something &amp; Else' ) + $this->closed_answer( 'mip-test-namesake' ) ), $slugs );
+		$this->mip->updates->scheduled_check();
+		$closed = $this->mip->updates->get_closed()[ $file ];
+		$this->assertFalse( $closed['same'] );
+		$message = Mothball_Inactive_Plugins_Updates::closed_message( 'Mine', $closed );
+		$this->assertStringContainsString( 'A plugin with this folder name, Something & Else, was closed on WordPress.org on January 30, 2026.', $message );
+		$this->assertStringContainsString( 'If yours is a different plugin', $message );
+		$this->assertStringNotContainsString( 'Mine', $message );
+
+		$closed = array(
+			'same'        => true,
+			'name'        => 'Mine',
+			'date'        => '',
+			'reason'      => '',
+			'reason_text' => '',
+		);
+		$this->assertSame( 'Mine has been closed on WordPress.org. WordPress.org has not made the reason public, so it could be a security issue. It gets no updates while it is closed.', Mothball_Inactive_Plugins_Updates::closed_message( 'Mine', $closed ) );
+		$closed['reason']      = 'unknown';
+		$closed['reason_text'] = 'Unknown';
+		$this->assertSame( 'Mine has been closed on WordPress.org. WordPress.org has no reason on record, so it could have been a security issue. It gets no updates while it is closed.', Mothball_Inactive_Plugins_Updates::closed_message( 'Mine', $closed ) );
+		$closed['same'] = false;
+		$this->assertStringNotContainsString( 'security issue', Mothball_Inactive_Plugins_Updates::closed_message( 'Mine', $closed ) );
+		$closed['same']        = true;
+		$closed['reason']      = 'something-new';
+		$closed['reason_text'] = 'Something new.';
+		$this->assertStringContainsString( 'Reason: Something new. It gets', Mothball_Inactive_Plugins_Updates::closed_message( 'Mine', $closed ) );
+
+		$this->assertSame( 'hello', Mothball_Inactive_Plugins_Updates::slug( 'hello.php' ) );
+		$this->assertSame( 'folder', Mothball_Inactive_Plugins_Updates::slug( 'folder/main.php' ) );
+	}
+
+	/**
+	 * One value of the saved check.
+	 *
+	 * @param string $key Key.
+	 * @return mixed
+	 */
+	private function saved( $key ) {
+		return get_site_option( Mothball_Inactive_Plugins_Updates::OPTION )[ $key ];
+	}
+
+	/**
+	 * Change one value of the saved check.
+	 *
+	 * @param string $key   Key.
+	 * @param mixed  $value Value.
+	 * @return void
+	 */
+	private function save( $key, $value ) {
+		$saved         = get_site_option( Mothball_Inactive_Plugins_Updates::OPTION );
+		$saved[ $key ] = $value;
+		update_site_option( Mothball_Inactive_Plugins_Updates::OPTION, $saved );
+	}
+
+	/**
+	 * Installed plugins that WordPress.org's answer to core does not mention are looked up too, without
+	 * another update check. A closed one stays reported when core's data is cleared, until an answer mentions it.
+	 *
+	 * @return void
+	 */
+	public function test_closed_installed_plugin_found() {
+		$closed = $this->make_plugin( 'mip-test-iclosed' );
+		$other  = $this->make_plugin( 'mip-test-iother', '1.0', false, array( 'Update URI' => 'https://updates.example.com/x' ) );
+		$this->make_plugin( 'mip-test-ifine' );
+		$this->fake_api( array(), $calls );
+		$this->fake_directory( array( 'mip-test-iclosed' => $this->closed_answer( 'mip-test-iclosed' ) ), $slugs );
+		$updates = $this->mip->updates;
+
+		// Core has no answer yet, or one that mentions no plugin at all (unreadable): nothing to go on.
+		$updates->look_up_unlisted();
+		set_site_transient(
+			'update_plugins',
+			(object) array(
+				'checked'   => array( $closed => '1.0' ),
+				'response'  => array(),
+				'no_update' => array(),
+			)
+		);
+		$updates->look_up_unlisted();
+		$this->assertSame( array(), $slugs );
+
+		$this->core_checked( array( $closed, $other ) );
+		$before = get_site_transient( 'update_plugins' );
+		$updates->scheduled_check();
+		$this->assertSame( array( 'mip-test-iclosed' ), $slugs );
+		$this->assertSame( array( $closed ), array_keys( $updates->get_closed_installed() ) );
+		$this->assertSame( array(), $updates->get_closed() );
+		$this->assertSame( 0, $calls );
+		$this->assertEquals( $before, get_site_transient( 'update_plugins' ), 'Core\'s data is only read.' );
+
+		// Cleared (as archiving another plugin does), and after the archive has been checked: still known.
+		delete_site_transient( 'update_plugins' );
+		$this->archived( 'mip-test-iarch' );
+		$updates->check();
+		$this->assertCount( 1, $updates->get_closed_installed() );
+		$this->assertCount( 1, $slugs );
+
+		$this->core_checked();
+		$this->assertSame( array(), $updates->get_closed_installed(), 'Reopened.' );
+	}
 }

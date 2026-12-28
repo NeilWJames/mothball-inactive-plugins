@@ -204,27 +204,30 @@ trait Mothball_Inactive_Plugins_Fixtures {
 	}
 
 	/**
-	 * Fake WordPress.org update API answers.
+	 * Fake WordPress.org update API answers. As the real one does, it lists the plugins it was
+	 * asked about that have no update under 'no_update', except those WordPress.org doesn't have.
 	 *
 	 * @param array<string, array<string, mixed>> $plugins Update data keyed by plugin basename (as the API's 'plugins').
 	 * @param int                                 $calls Set to the number of API requests made.
+	 * @param string[]                            $unlisted Basenames WordPress.org doesn't have (closed, or never there): in neither list.
 	 * @return void
 	 */
-	protected function fake_api( $plugins, &$calls ) {
+	protected function fake_api( $plugins, &$calls, $unlisted = array() ) {
 		$calls = 0;
 		add_filter(
 			'pre_http_request',
-			function ( $pre, $args, $url ) use ( $plugins, &$calls ) {
+			function ( $pre, $args, $url ) use ( $plugins, &$calls, $unlisted ) {
 				if ( Mothball_Inactive_Plugins_Updates::API_URL !== $url ) {
 					return $pre;
 				}
 				++$calls;
+				$asked = json_decode( $args['body']['plugins'], true )['plugins'];
 				return array(
 					'headers'  => array(),
 					'body'     => wp_json_encode(
 						array(
 							'plugins'   => $plugins,
-							'no_update' => array(),
+							'no_update' => array_diff_key( $asked, $plugins, array_flip( $unlisted ) ),
 						)
 					),
 					'response' => array(
@@ -237,6 +240,82 @@ trait Mothball_Inactive_Plugins_Fixtures {
 			},
 			10,
 			3
+		);
+	}
+
+	/**
+	 * Save WordPress.org's answer about the installed plugins, as core does after its own update check.
+	 *
+	 * @param string[] $unlisted Basenames the answer does not mention.
+	 * @return void
+	 */
+	protected function core_checked( $unlisted = array() ) {
+		$plugins = get_plugins();
+		set_site_transient(
+			'update_plugins',
+			(object) array(
+				'last_checked' => time(),
+				'checked'      => wp_list_pluck( $plugins, 'Version' ),
+				'response'     => array(),
+				'no_update'    => array_diff_key( $plugins, array_flip( $unlisted ) ) + array( 'mip-test-listed/x.php' => new stdClass() ),
+			)
+		);
+	}
+
+	/**
+	 * Fake WordPress.org plugin directory answers.
+	 *
+	 * @param array<string, array<string, mixed>|int|WP_Error> $answers Answer by slug: the 404 body of a closed plugin, another status code, or an error. A slug not given is "Plugin not found.".
+	 * @param string[]                                         $slugs   Set to the slugs asked for, in order.
+	 * @return void
+	 */
+	protected function fake_directory( $answers, &$slugs ) {
+		$slugs = array();
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args, $url ) use ( $answers, &$slugs ) {
+				if ( ! str_starts_with( $url, Mothball_Inactive_Plugins_Updates::INFO_URL ) ) {
+					return $pre;
+				}
+				wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+				$slug    = $query['request']['slug'];
+				$slugs[] = $slug;
+				$answer  = $answers[ $slug ] ?? array( 'error' => 'Plugin not found.' );
+				if ( is_wp_error( $answer ) ) {
+					return $answer;
+				}
+				return array(
+					'headers'  => array(),
+					'body'     => is_int( $answer ) ? '{}' : wp_json_encode( $answer ),
+					'response' => array(
+						'code'    => is_int( $answer ) ? $answer : 404,
+						'message' => '',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			},
+			10,
+			3
+		);
+	}
+
+	/**
+	 * The plugin directory's answer for a closed plugin made by make_plugin().
+	 *
+	 * @param string $slug   Slug.
+	 * @param string $reason Reason code; empty for a closure without one.
+	 * @return array<string, mixed>
+	 */
+	protected function closed_answer( $slug, $reason = 'security-issue' ) {
+		return array(
+			'error'       => 'closed',
+			'name'        => "Test $slug",
+			'slug'        => $slug,
+			'closed'      => true,
+			'closed_date' => '2026-01-30',
+			'reason'      => '' === $reason ? false : $reason,
+			'reason_text' => '' === $reason ? false : 'Reason text',
 		);
 	}
 

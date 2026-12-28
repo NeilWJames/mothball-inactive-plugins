@@ -672,4 +672,34 @@ class Mothball_Inactive_Plugins_Test_Store extends Mothball_Inactive_Plugins_Tes
 		$this->created[] = $path;
 		return $path;
 	}
+
+	/**
+	 * A plugin WordPress may not remove is not archived: nothing is written and all its files stay.
+	 *
+	 * @return void
+	 */
+	public function test_archive_refuses_undeletable_plugin() {
+		if ( 'Windows' === PHP_OS_FAMILY || ( function_exists( 'posix_geteuid' ) && 0 === posix_geteuid() ) ) {
+			$this->markTestSkipped( 'Needs a user that folder permissions apply to (not root, not Windows).' );
+		}
+		global $wp_filesystem;
+		$file = $this->make_plugin( 'mip-test-locked' );
+		$dir  = WP_PLUGIN_DIR . '/mip-test-locked';
+
+		// An empty folder that can't be written to can still be removed; one with something in it can't.
+		$wp_filesystem->chmod( $dir . '/includes/empty', 0555 );
+		$wp_filesystem->chmod( $dir . '/includes', 0555 );
+		$result = $this->mip->store->archive( $file );
+		$wp_filesystem->chmod( $dir . '/includes', 0755 );
+
+		$this->assertSame( 'mothball_inactive_plugins_not_deletable', is_wp_error( $result ) ? $result->get_error_code() : '' );
+		$this->assertStringContainsString( 'mip-test-locked/includes,', is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertFileExists( $dir . '/includes/helper.php' );
+		$this->assertFileExists( $dir . '/mip-test-locked.php' );
+		$this->assertSame( array(), glob( $this->archive_dir . '/*.zip*' ) );
+		$this->assertFalse( $this->mip->store->is_archived( $file ) );
+
+		$this->assertTrue( $this->mip->store->archive( $file ) );
+		$this->assertDirectoryDoesNotExist( $dir );
+	}
 }

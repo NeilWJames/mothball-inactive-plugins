@@ -18,7 +18,7 @@ Mothball Inactive Plugins runs entirely on the web server, and does just two fil
 - **Archive** = compress and move: the plugin's folder is compressed into a zip, moved into the archive folder (`wp-content/mothball-archive-<random>`), and removed from `wp-content/plugins`.
 - **Unarchive** = uncompress and move: the zip is uncompressed, the plugin moved back into `wp-content/plugins` (inactive), and the zip removed.
 
-Nothing is downloaded to or uploaded from your browser, and archived zips never leave the server. The only network use is checking WordPress.org for updates to archived plugins, and downloading an update when you choose **Update now**, as WordPress does for installed plugins.
+Nothing is downloaded to or uploaded from your browser, and archived zips never leave the server. The only network use is asking WordPress.org about plugins (updates for archived ones, and whether any has been closed), and downloading an update when you choose **Update now**, as WordPress does for installed plugins.
 
 While a plugin is archived, WordPress doesn't load it, scan it or count it as installed, so it takes no server resources. You are still told when a new version is available, along with WordPress's own updates, so you can update it while it stays archived and have it up to date whenever you unarchive it.
 
@@ -31,6 +31,7 @@ While a plugin is archived, WordPress doesn't load it, scan it or count it as in
 - **Updates** for archived plugins are found with WordPress's own update check, counted in the Updates totals, and applied by installing the new version and archiving it again.
 - Never deletes or overwrites a plugin.
 - Multisite: managed in Network Admin.
+- **Closed plugins**: a warning when a plugin, archived or installed, has been closed on WordPress.org, with the reason if it is given. A closed plugin is not archived.
 - **Archive log** of archives, unarchives and updates (CSV download), archive dates on archived rows, and a Site Health test that the archive folder can't be read from the web.
 
 ## Requirements

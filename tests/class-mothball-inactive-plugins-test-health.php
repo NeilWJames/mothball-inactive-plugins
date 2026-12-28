@@ -93,6 +93,40 @@ class Mothball_Inactive_Plugins_Test_Health extends Mothball_Inactive_Plugins_Te
 	}
 
 	/**
+	 * Archived plugins closed on WordPress.org are listed, as recommended; the test makes no request.
+	 * A closed plugin with another name is left out.
+	 *
+	 * @return void
+	 */
+	public function test_closed_plugins() {
+		$this->assertArrayHasKey( 'mothball_inactive_plugins_closed', $this->mip->health->add_test( array( 'direct' => array() ) )['direct'] );
+		$this->assertSame( 'good', $this->mip->health->test_closed()['status'] );
+
+		$closed = $this->make_plugin( 'mip-test-hclosed' );
+		$other  = $this->make_plugin( 'mip-test-hother' );
+		$this->assertTrue( $this->mip->store->archive( $closed ) );
+		$this->assertTrue( $this->mip->store->archive( $other ) );
+		$this->fake_api( array(), $calls, array( $closed, $other ) );
+		$this->fake_directory(
+			array(
+				'mip-test-hclosed' => $this->closed_answer( 'mip-test-hclosed' ),
+				'mip-test-hother'  => array( 'name' => 'Unrelated' ) + $this->closed_answer( 'mip-test-hother' ),
+			),
+			$slugs
+		);
+		$this->mip->updates->scheduled_check();
+		$this->assertCount( 2, $slugs );
+
+		$result = $this->mip->health->test_closed();
+		$this->assertCount( 2, $slugs );
+		$this->assertSame( 'recommended', $result['status'] );
+		$this->assertStringContainsString( '1 archived plugin is closed', $result['label'] );
+		$this->assertStringContainsString( 'Test mip-test-hclosed was closed on WordPress.org on January 30, 2026. Reason: Security issue.', $result['description'] );
+		$this->assertStringNotContainsString( 'Unrelated', $result['description'] );
+		$this->assertStringContainsString( 'plugin_status=archived', $result['actions'] );
+	}
+
+	/**
 	 * Answer every HTTP request with a status code (or an error), recording the requests.
 	 *
 	 * @param int|WP_Error $answer Status code or error.
